@@ -1,0 +1,8 @@
+packages:
+  - "apps/*"
+  - "packages/*"
+
+# pnpm n'exécute aucun script d'installation sans autorisation explicite (protection supply-chain).
+# esbuild (utilisé par Vite/tsup/tsx) vérifie son binaire natif à l'installation.
+allowBuilds:
+  esbuild: true

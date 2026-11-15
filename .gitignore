@@ -1,0 +1,44 @@
+# Dépendances
+node_modules/
+.pnpm-store/
+
+# Builds
+dist/
+build/
+*.tsbuildinfo
+.vite/
+
+# Secrets et environnement (seul .env.example est versionné)
+.env
+.env.*
+!.env.example
+
+# Logs
+*.log
+npm-debug.log*
+pnpm-debug.log*
+
+# Sauvegardes / dumps / clés (ne jamais versionner)
+backups/
+*.sql
+*.sql.gz
+*.dump
+*.age
+*.key
+*.pem
+
+# Médias sources et générés (les images sont hébergées sur OVH, pas dans Git)
+media/source/
+media/out/
+
+# Tests / couverture
+coverage/
+
+# Éditeurs et OS
+.idea/
+.vscode/*
+!.vscode/extensions.json
+!.vscode/settings.json
+.DS_Store
+Thumbs.db
+desktop.ini
