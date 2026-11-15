@@ -5,8 +5,14 @@ export function App() {
 
   return (
     <main className="mx-auto flex min-h-dvh max-w-2xl flex-col items-center justify-center gap-6 p-6 text-center">
-      <h1 className="text-4xl font-bold tracking-tight sm:text-5xl">
-        Nakama<span className="text-violet-400">Games</span>
+      <h1>
+        <img
+          src="/logo.webp"
+          alt="NakamaGames"
+          width={500}
+          height={500}
+          className="mx-auto h-auto w-64 drop-shadow-[0_0_40px_rgba(139,92,246,0.35)] sm:w-80"
+        />
       </h1>
       <p className="text-zinc-400">Des mini-jeux multijoueurs à jouer entre amis. Bientôt ici.</p>
 
