@@ -3,6 +3,7 @@ import { createDatabase, runMigrations } from "./db/client";
 import { SessionStore } from "./auth/sessions";
 import { buildApp } from "./app";
 import { createRealtime } from "./realtime";
+import { RoomManager } from "./rooms/manager";
 import type { AppContext } from "./context";
 
 const config = loadConfig();
@@ -30,6 +31,7 @@ const ctx: AppContext = {
     clientSecret: config.DISCORD_CLIENT_SECRET,
     redirectUri: `${config.PUBLIC_URL}/api/auth/discord/callback`,
   },
+  rooms: new RoomManager(),
 };
 
 const app = await buildApp(ctx);
@@ -51,6 +53,7 @@ purgeTimer.unref();
 async function shutdown(signal: string) {
   app.log.info(`${signal} reçu, arrêt en cours…`);
   clearInterval(purgeTimer);
+  ctx.rooms.dispose();
   await io.close();
   await app.close();
   await database.close();

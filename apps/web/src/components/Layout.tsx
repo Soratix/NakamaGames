@@ -1,11 +1,15 @@
 import { Link, Outlet, useLocation } from "react-router";
 import { useAuth } from "../auth/useAuth";
+import { useSocketState } from "../realtime/socketStore";
 import { DiscordLoginButton } from "./DiscordLoginButton";
 
 export function Layout() {
   const { user } = useAuth();
+  const { currentRoom } = useSocketState();
+  const { pathname } = useLocation();
   // L'accueil affiche déjà un grand bouton de connexion : inutile de le doubler dans l'en-tête.
-  const isHome = useLocation().pathname === "/";
+  const isHome = pathname === "/";
+  const showRoomBanner = currentRoom !== null && pathname !== `/salon/${currentRoom}`;
 
   return (
     <div className="flex min-h-dvh flex-col">
@@ -31,6 +35,15 @@ export function Layout() {
             <DiscordLoginButton />
           )}
         </div>
+        {showRoomBanner && (
+          <Link
+            to={`/salon/${currentRoom}`}
+            className="block bg-violet-900/60 px-4 py-2 text-center text-sm text-violet-100 hover:bg-violet-900"
+          >
+            Tu es dans le salon <span className="font-mono font-bold">{currentRoom}</span> — revenir
+            au salon →
+          </Link>
+        )}
       </header>
 
       <main className="mx-auto w-full max-w-5xl flex-1 px-4 py-8">

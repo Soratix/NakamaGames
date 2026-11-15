@@ -66,6 +66,9 @@ importers:
       pino-pretty:
         specifier: ^13.2.0
         version: 13.2.0
+      socket.io-client:
+        specifier: ^4.8.4
+        version: 4.8.4
       tsup:
         specifier: ^9.0.0
         version: 9.0.0(jiti@2.7.0)(postcss@8.5.33)(tsx@4.23.15)(typescript@6.0.3)

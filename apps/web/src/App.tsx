@@ -1,18 +1,22 @@
 import { BrowserRouter, Route, Routes } from "react-router";
 import { AuthProvider } from "./auth/AuthContext";
 import { Layout } from "./components/Layout";
+import { SocketConnector } from "./realtime/SocketConnector";
 import { HomePage } from "./pages/HomePage";
 import { AccountPage } from "./pages/AccountPage";
 import { PrivacyPage } from "./pages/PrivacyPage";
 import { NotFoundPage } from "./pages/NotFoundPage";
+import { RoomPage } from "./pages/room/RoomPage";
 
 export function App() {
   return (
     <AuthProvider>
+      <SocketConnector />
       <BrowserRouter>
         <Routes>
           <Route element={<Layout />}>
             <Route index element={<HomePage />} />
+            <Route path="salon/:code" element={<RoomPage />} />
             <Route path="compte" element={<AccountPage />} />
             <Route path="confidentialite" element={<PrivacyPage />} />
             <Route path="*" element={<NotFoundPage />} />
