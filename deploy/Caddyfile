@@ -1,0 +1,47 @@
+# Caddy : HTTPS automatique (Let's Encrypt), front statique et relais vers le serveur Node.
+# Variables (définies dans compose.yml) :
+#   SITE_ADDRESS  domaine servi (ex. nakamagames.soratix.fr ; « http://localhost:8080 » pour un test local)
+#   API_UPSTREAM  adresse du serveur Node (127.0.0.1:3000 sur le VPS)
+#   MEDIA_ORIGIN  origine des images des jeux (pour la politique de sécurité du contenu)
+
+{
+	# Pas d'API d'administration : la configuration change uniquement en redémarrant le conteneur.
+	admin off
+	servers {
+		# HTTP/3 désactivé : il nécessiterait d'ouvrir 443/udp. Seuls 80/tcp et 443/tcp sont utilisés.
+		protocols h1 h2
+	}
+}
+
+{$SITE_ADDRESS:localhost} {
+	encode zstd gzip
+
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=()"
+		# Politique de sécurité du contenu : rien ne se charge hors du site, sauf les avatars Discord
+		# et les images des jeux. Bloque l'injection de scripts tiers.
+		Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: https://cdn.discordapp.com {$MEDIA_ORIGIN:https://media.soratix.fr}; connect-src 'self'; font-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
+		-Server
+	}
+
+	# API et temps réel → serveur Node (WebSocket géré automatiquement).
+	@backend path /api/* /socket.io/*
+	handle @backend {
+		reverse_proxy {$API_UPSTREAM:127.0.0.1:3000}
+	}
+
+	# Front : fichiers statiques ; toute route inconnue renvoie index.html (application monopage).
+	handle {
+		root * /srv
+		# Fichiers versionnés par Vite (nom avec empreinte) : cache d'un an. Le reste : revalidé.
+		@assets path /assets/*
+		header @assets Cache-Control "public, max-age=31536000, immutable"
+		@notAssets not path /assets/*
+		header @notAssets Cache-Control "no-cache"
+		try_files {path} /index.html
+		file_server
+	}
+}

@@ -1,0 +1,17 @@
+# Contexte de build Docker : uniquement le nécessaire, jamais de secrets.
+**/node_modules
+**/dist
+**/coverage
+.git
+.github
+.claude
+.env
+.env.*
+**/.env
+**/.env.*
+backups
+media
+assets
+docs
+infra
+*.log

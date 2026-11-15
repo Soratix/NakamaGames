@@ -1,0 +1,85 @@
+# Stack de production, déployée sur le VPS dans /opt/nakamagames (avec le fichier .env).
+# Les images sont construites par GitHub Actions et publiées sur ghcr.io : le VPS ne build rien.
+
+name: nakamagames
+
+# Rotation des logs Docker : 3 fichiers de 10 Mo maximum par conteneur.
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+services:
+  caddy:
+    image: ghcr.io/soratix/nakamagames-web:${IMAGE_TAG:-latest}
+    restart: unless-stopped
+    # Réseau de l'hôte : Caddy écoute directement sur 80/443 en IPv4 ET IPv6, voit les vraies IP
+    # des visiteurs, et le pare-feu ufw s'applique normalement (pas de règles iptables Docker).
+    network_mode: host
+    environment:
+      SITE_ADDRESS: ${SITE_DOMAIN:-nakamagames.soratix.fr}
+      API_UPSTREAM: 127.0.0.1:3000
+      MEDIA_ORIGIN: ${MEDIA_BASE_URL:-https://media.soratix.fr}
+    volumes:
+      - caddy_data:/data # certificats TLS (à conserver)
+      - caddy_config:/config
+    depends_on:
+      - app
+    mem_limit: 128m
+    logging: *logging
+
+  app:
+    image: ghcr.io/soratix/nakamagames-server:${IMAGE_TAG:-latest}
+    restart: unless-stopped
+    init: true
+    environment:
+      NODE_ENV: production
+      PUBLIC_URL: https://${SITE_DOMAIN:-nakamagames.soratix.fr}
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      API_HOST: 0.0.0.0
+      API_PORT: 3000
+      POSTGRES_HOST: postgres
+      POSTGRES_USER: ${POSTGRES_USER:?à définir dans .env}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?à définir dans .env}
+      POSTGRES_DB: ${POSTGRES_DB:?à définir dans .env}
+      DISCORD_CLIENT_ID: ${DISCORD_CLIENT_ID:?à définir dans .env}
+      DISCORD_CLIENT_SECRET: ${DISCORD_CLIENT_SECRET:?à définir dans .env}
+      SESSION_SECRET: ${SESSION_SECRET:?à définir dans .env}
+      NODE_OPTIONS: --max-old-space-size=256
+    ports:
+      # Accessible uniquement depuis le VPS lui-même (par Caddy) : jamais exposé sur Internet.
+      - "127.0.0.1:3000:3000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    mem_limit: 384m
+    logging: *logging
+
+  postgres:
+    image: postgres:18-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:?à définir dans .env}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?à définir dans .env}
+      POSTGRES_DB: ${POSTGRES_DB:?à définir dans .env}
+    # Réglages adaptés à un petit VPS (2 Go de RAM partagés avec le reste).
+    command: ["postgres", "-c", "shared_buffers=128MB", "-c", "max_connections=30"]
+    shm_size: 128mb
+    ports:
+      # Lié à 127.0.0.1 : accessible depuis le PC uniquement via un tunnel SSH (ssh -L).
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    mem_limit: 512m
+    logging: *logging
+
+volumes:
+  pgdata:
+  caddy_data:
+  caddy_config:

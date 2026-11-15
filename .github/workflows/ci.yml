@@ -5,10 +5,11 @@ on:
     branches: [main]
   pull_request:
 
-# Annule l'exécution précédente si on pousse à nouveau sur la même branche
+# Sur une PR, un nouveau push annule l'exécution précédente. Sur main, les exécutions
+# s'enchaînent sans s'annuler (pour ne jamais interrompre une publication d'images).
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
@@ -36,3 +37,73 @@ jobs:
       - run: pnpm typecheck
       - run: pnpm test
       - run: pnpm build
+
+  # Construit et publie les images Docker sur ghcr.io, uniquement depuis main et si tout est vert.
+  # Le VPS ne fait que télécharger ces images (deploy/deploy.sh).
+  images:
+    name: Image ${{ matrix.image }}
+    needs: check
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      matrix:
+        include:
+          - image: server
+            dockerfile: apps/server/Dockerfile
+          - image: web
+            dockerfile: apps/web/Dockerfile
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: docker/setup-buildx-action@v4
+
+      - uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      # Tags : « latest » + « sha-xxxxxxx » (permet de revenir à une version précise).
+      - id: meta
+        uses: docker/metadata-action@v6
+        with:
+          images: ghcr.io/soratix/nakamagames-${{ matrix.image }}
+          tags: |
+            type=raw,value=latest
+            type=sha,format=short
+
+      - uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: ${{ matrix.dockerfile }}
+          platforms: linux/amd64
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          build-args: APP_VERSION=${{ github.sha }}
+          # Manifeste simple (sans attestations) : moins de stockage, nettoyage plus fiable.
+          provenance: false
+          sbom: false
+          cache-from: type=gha,scope=${{ matrix.image }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.image }}
+
+  # Garde les 10 dernières versions de chaque image (quota de stockage GitHub gratuit).
+  cleanup:
+    name: Nettoyage des anciennes images
+    needs: images
+    runs-on: ubuntu-latest
+    permissions:
+      packages: write
+    strategy:
+      matrix:
+        image: [server, web]
+    steps:
+      - uses: actions/delete-package-versions@v5
+        with:
+          package-name: nakamagames-${{ matrix.image }}
+          package-type: container
+          min-versions-to-keep: 10
