@@ -22,6 +22,8 @@ pnpm-debug.log*
 backups/
 *.sql
 *.sql.gz
+# … sauf les migrations SQL versionnées du serveur
+!apps/server/drizzle/*.sql
 *.dump
 *.age
 *.key
