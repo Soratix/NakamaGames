@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 
-// TODO(contact) : moyen de contact pour les demandes liées aux données (à fournir par le responsable du site).
-const CONTACT = "à compléter";
+/** Contact pour les demandes liées aux données personnelles. */
+const CONTACT_EMAIL = "contact@soratix.fr";
 const LAST_UPDATE = "15 novembre 2026";
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
@@ -70,8 +70,23 @@ export function PrivacyPage() {
       <Section title="Tes droits">
         <p>
           Tu peux supprimer ton compte et toutes tes données à tout moment depuis la page « Mon
-          compte ». Pour toute autre demande (accès, rectification, question) : {CONTACT}. Tu peux
-          aussi saisir la CNIL (cnil.fr).
+          compte ». Pour toute autre demande (accès, rectification, question) :{" "}
+          <a
+            href={`mailto:${CONTACT_EMAIL}`}
+            className="text-violet-400 underline hover:text-violet-300"
+          >
+            {CONTACT_EMAIL}
+          </a>
+          . Tu peux aussi saisir la{" "}
+          <a
+            href="https://www.cnil.fr"
+            target="_blank"
+            rel="noreferrer"
+            className="underline hover:text-zinc-100"
+          >
+            CNIL
+          </a>
+          .
         </p>
       </Section>
     </article>
