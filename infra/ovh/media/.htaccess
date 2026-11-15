@@ -1,0 +1,23 @@
+# À déposer à la racine du dossier « media/ » sur OVH Perso (servi par media.soratix.fr).
+# S'applique aussi aux sous-dossiers par mini-jeu (quiz/, …).
+
+# Pas de listing des dossiers : impossible de parcourir les images disponibles.
+Options -Indexes
+
+# Seules les images WebP sont servies ; tout autre fichier est refusé.
+<FilesMatch "\.(?!webp$)[^.]+$">
+  Require all denied
+</FilesMatch>
+
+<IfModule mod_headers.c>
+  # CORS limité au site (utile si un jour on manipule les images en JavaScript).
+  Header always set Access-Control-Allow-Origin "https://nakamagames.soratix.fr"
+  Header always append Vary "Origin"
+  # Pas d'indexation par les moteurs de recherche (ni dans la recherche d'images).
+  Header always set X-Robots-Tag "noindex, nofollow, noimageindex"
+  Header always set X-Content-Type-Options "nosniff"
+  # Les noms sont aléatoires et un fichier ne change jamais : cache navigateur d'un an.
+  <FilesMatch "\.webp$">
+    Header set Cache-Control "public, max-age=31536000, immutable"
+  </FilesMatch>
+</IfModule>
