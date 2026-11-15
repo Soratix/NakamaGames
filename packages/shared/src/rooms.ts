@@ -52,6 +52,15 @@ export interface RoomState extends RoomSettings {
   players: RoomPlayer[];
 }
 
+/**
+ * Règle : seul un hôte connecté avec Discord peut lancer une partie.
+ * Un invité peut devenir hôte (si les comptes sont partis) mais ne peut pas lancer.
+ */
+export function hostCanStartGame(state: Pick<RoomState, "hostId" | "players">): boolean {
+  const host = state.players.find((p) => p.id === state.hostId);
+  return host !== undefined && !host.isGuest;
+}
+
 export interface ChatMessage {
   id: string;
   at: number;

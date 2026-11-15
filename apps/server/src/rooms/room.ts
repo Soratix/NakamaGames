@@ -91,7 +91,11 @@ export class Room {
     return player;
   }
 
-  /** Retire un joueur ; si c'était l'hôte, le rôle passe au plus ancien (connecté de préférence). */
+  /**
+   * Retire un joueur ; si c'était l'hôte, le rôle passe au plus ancien joueur, par ordre de
+   * préférence : compte connecté, invité connecté, puis n'importe qui.
+   * (Un invité peut être hôte, mais ne pourra pas lancer de partie : voir assertCanStart.)
+   */
   removePlayer(playerId: string): { removed: RoomPlayer | undefined; newHost: RoomPlayer | null } {
     const removed = this.players.get(playerId);
     if (!removed) return { removed: undefined, newHost: null };
@@ -100,10 +104,17 @@ export class Room {
     let newHost: RoomPlayer | null = null;
     if (playerId === this.hostId && this.players.size > 0) {
       const all = [...this.players.values()];
-      newHost = all.find((p) => p.connected) ?? all[0]!;
+      newHost =
+        all.find((p) => p.connected && !p.isGuest) ?? all.find((p) => p.connected) ?? all[0]!;
       this.hostId = newHost.id;
     }
     return { removed, newHost };
+  }
+
+  /** Lancer une partie : réservé à l'hôte, et l'hôte doit avoir un compte Discord. */
+  assertCanStart(playerId: string) {
+    this.assertHost(playerId);
+    if (this.players.get(playerId)?.isGuest) throw new RoomError("auth_required");
   }
 
   setConnected(playerId: string, connected: boolean) {

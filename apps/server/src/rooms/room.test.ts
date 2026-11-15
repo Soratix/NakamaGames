@@ -46,6 +46,22 @@ describe("Room", () => {
     expect(room.hostId).toBe("b");
   });
 
+  it("préfère un compte Discord à un invité pour le nouvel hôte", () => {
+    const room = newRoom();
+    room.addPlayer(p("guest", true));
+    room.addPlayer(p("account"));
+    expect(room.removePlayer("host").newHost?.id).toBe("account");
+  });
+
+  it("laisse un invité devenir hôte s'il n'y a plus de compte, sans pouvoir lancer", () => {
+    const room = newRoom();
+    room.addPlayer(p("guest", true));
+    expect(code(() => room.assertCanStart("host"))).toBeNull();
+    room.removePlayer("host");
+    expect(room.hostId).toBe("guest");
+    expect(code(() => room.assertCanStart("guest"))).toBe("auth_required");
+  });
+
   it("à défaut, transfère au plus ancien même déconnecté", () => {
     const room = newRoom();
     room.addPlayer(p("a"));

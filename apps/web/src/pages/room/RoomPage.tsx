@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Link, Navigate, useNavigate, useParams } from "react-router";
 import {
   getGame,
+  hostCanStartGame,
   isValidRoomCode,
   normalizeRoomCode,
   type ChatMessage,
@@ -161,6 +162,7 @@ function Room({ code }: { code: string }) {
   // --- Salon ---
   const { state, you } = joined;
   const isHost = state.hostId === you;
+  const canStart = hostCanStartGame(state);
   const game = getGame(state.gameId);
   const actions = socket ? roomActions(socket) : null;
 
@@ -205,11 +207,15 @@ function Room({ code }: { code: string }) {
         <div className="flex flex-col gap-4">
           <section className="flex min-h-48 flex-col items-center justify-center gap-3 rounded-2xl border border-dashed border-zinc-700 p-6 text-center">
             <p className="text-zinc-300">
-              {isHost
-                ? "Quand tout le monde est là, lance la partie !"
-                : `En attente de l'hôte pour lancer la partie…`}
+              {!canStart
+                ? isHost
+                  ? "En invité, tu ne peux pas lancer de partie. Nomme hôte un joueur connecté avec Discord, ou connecte-toi."
+                  : "L'hôte est un invité : il doit passer le rôle à un joueur connecté avec Discord pour lancer la partie."
+                : isHost
+                  ? "Quand tout le monde est là, lance la partie !"
+                  : "En attente de l'hôte pour lancer la partie…"}
             </p>
-            {isHost && (
+            {isHost && canStart && (
               <button
                 type="button"
                 disabled

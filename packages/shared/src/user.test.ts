@@ -1,5 +1,23 @@
 import { describe, expect, it } from "vitest";
 import { discordAvatarUrl } from "./user";
+import { hostCanStartGame } from "./rooms";
+
+describe("hostCanStartGame", () => {
+  const player = (id: string, isGuest: boolean) => ({
+    id,
+    displayName: id,
+    avatarUrl: null,
+    isGuest,
+    connected: true,
+    joinedAt: 0,
+  });
+
+  it("autorise un hôte avec compte et refuse un hôte invité", () => {
+    const players = [player("a", false), player("g", true)];
+    expect(hostCanStartGame({ hostId: "a", players })).toBe(true);
+    expect(hostCanStartGame({ hostId: "g", players })).toBe(false);
+  });
+});
 
 describe("discordAvatarUrl", () => {
   it("utilise l'avatar personnalisé en WebP", () => {
