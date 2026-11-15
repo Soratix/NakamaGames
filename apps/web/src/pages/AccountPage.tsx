@@ -7,6 +7,9 @@ export function AccountPage() {
   const navigate = useNavigate();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // Confirmation affichée dans la page : les boîtes natives (window.confirm) sont bloquées
+  // par certains navigateurs intégrés et sont peu pratiques sur mobile.
+  const [confirmingDelete, setConfirmingDelete] = useState(false);
 
   if (user === undefined) return null;
   if (user === null) return <Navigate to="/" replace />;
@@ -21,13 +24,6 @@ export function AccountPage() {
       setError("Une erreur est survenue. Réessaie.");
       setBusy(false);
     }
-  }
-
-  function onDelete() {
-    const ok = window.confirm(
-      "Supprimer définitivement ton compte NakamaGames ?\n\nToutes tes données seront effacées. Cette action est irréversible.",
-    );
-    if (ok) void run(deleteAccount);
   }
 
   return (
@@ -69,14 +65,40 @@ export function AccountPage() {
           </Link>
           .
         </p>
-        <button
-          type="button"
-          disabled={busy}
-          onClick={onDelete}
-          className="self-start rounded-lg bg-red-900/70 px-4 py-2 text-sm font-medium text-red-100 transition hover:bg-red-800 disabled:opacity-50"
-        >
-          Supprimer mon compte
-        </button>
+        {confirmingDelete ? (
+          <div role="alertdialog" aria-labelledby="delete-confirm" className="flex flex-col gap-3">
+            <p id="delete-confirm" className="text-sm font-medium text-red-200">
+              Toutes tes données seront effacées. Cette action est irréversible. On confirme ?
+            </p>
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => void run(deleteAccount)}
+                className="rounded-lg bg-red-700 px-4 py-2 text-sm font-semibold text-white transition hover:bg-red-600 disabled:opacity-50"
+              >
+                {busy ? "Suppression…" : "Oui, supprimer définitivement"}
+              </button>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => setConfirmingDelete(false)}
+                className="rounded-lg bg-zinc-800 px-4 py-2 text-sm font-medium transition hover:bg-zinc-700 disabled:opacity-50"
+              >
+                Annuler
+              </button>
+            </div>
+          </div>
+        ) : (
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => setConfirmingDelete(true)}
+            className="self-start rounded-lg bg-red-900/70 px-4 py-2 text-sm font-medium text-red-100 transition hover:bg-red-800 disabled:opacity-50"
+          >
+            Supprimer mon compte
+          </button>
+        )}
       </section>
     </div>
   );
