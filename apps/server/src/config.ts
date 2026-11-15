@@ -4,8 +4,10 @@ import { z } from "zod";
 // le serveur refuse de démarrer avec un message clair plutôt que de planter plus tard.
 const EnvSchema = z.object({
   NODE_ENV: z.enum(["development", "production", "test"]).default("development"),
-  HOST: z.string().default("0.0.0.0"),
-  PORT: z.coerce.number().int().min(1).max(65535).default(3000),
+  // Interface d'écoute : locale par défaut ; le conteneur de production passe HOST=0.0.0.0.
+  API_HOST: z.string().default("127.0.0.1"),
+  // Variable dédiée (et non PORT, souvent imposée par les outils de lancement au serveur web).
+  API_PORT: z.coerce.number().int().min(1).max(65535).default(3000),
   /** URL publique du site, sans « / » final (sert aux redirections OAuth et au contrôle d'origine). */
   PUBLIC_URL: z
     .url()

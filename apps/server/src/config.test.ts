@@ -15,7 +15,13 @@ describe("configuration", () => {
     const r = parseConfig({ ...valid, PUBLIC_URL: "https://nakamagames.soratix.fr/" });
     expect(r.success).toBe(true);
     expect(r.data?.PUBLIC_URL).toBe("https://nakamagames.soratix.fr");
-    expect(r.data?.PORT).toBe(3000);
+    expect(r.data?.API_PORT).toBe(3000);
+    expect(r.data?.API_HOST).toBe("127.0.0.1");
+  });
+
+  it("ignore la variable PORT imposée par les outils de lancement", () => {
+    const r = parseConfig({ ...valid, PORT: "5173" });
+    expect(r.data?.API_PORT).toBe(3000);
   });
 
   it("refuse un secret de session trop court", () => {

@@ -60,7 +60,7 @@ process.once("SIGTERM", () => void shutdown("SIGTERM"));
 process.once("SIGINT", () => void shutdown("SIGINT"));
 
 try {
-  await app.listen({ host: config.HOST, port: config.PORT });
+  await app.listen({ host: config.API_HOST, port: config.API_PORT });
 } catch (err) {
   app.log.error(err);
   process.exit(1);
