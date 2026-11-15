@@ -1,50 +1,59 @@
-import Fastify from "fastify";
-import { Server } from "socket.io";
-import type { ClientToServerEvents, ServerToClientEvents } from "@nakamagames/shared";
-import { loadConfig } from "./config";
+import { dbConnection, loadConfig } from "./config";
+import { createDatabase, runMigrations } from "./db/client";
+import { SessionStore } from "./auth/sessions";
+import { buildApp } from "./app";
+import { createRealtime } from "./realtime";
+import type { AppContext } from "./context";
 
-const VERSION = process.env.APP_VERSION ?? "dev";
 const config = loadConfig();
-const isDev = config.NODE_ENV === "development";
+const conn = dbConnection(config);
 
-const app = Fastify({
-  logger: {
-    level: config.LOG_LEVEL,
-    // En dev : logs lisibles. En prod : JSON compact (plus léger, exploitable par `docker logs`).
-    ...(isDev && { transport: { target: "pino-pretty", options: { translateTime: "HH:MM:ss" } } }),
+// Migrations SQL appliquées avant d'accepter la moindre requête.
+try {
+  await runMigrations(conn);
+} catch (err) {
+  // Message volontairement sobre : jamais de détails de connexion (mot de passe) dans les logs.
+  const code = (err as { cause?: { code?: string } }).cause?.code ?? "inconnue";
+  console.error(
+    `Impossible de migrer la base ${conn.database} sur ${conn.host}:${conn.port} (cause : ${code}).`,
+  );
+  process.exit(1);
+}
+
+const database = createDatabase(conn);
+const ctx: AppContext = {
+  config,
+  db: database.db,
+  sessions: new SessionStore(database.db),
+  discord: {
+    clientId: config.DISCORD_CLIENT_ID,
+    clientSecret: config.DISCORD_CLIENT_SECRET,
+    redirectUri: `${config.PUBLIC_URL}/api/auth/discord/callback`,
   },
-  // Derrière Caddy : on fait confiance à l'en-tête X-Forwarded-For pour l'IP réelle.
-  trustProxy: !isDev,
-});
+};
 
-// --- API REST (tout est préfixé par /api, Caddy route ce préfixe vers ce serveur) ---
-app.get("/api/health", async () => ({ status: "ok", version: VERSION }));
+const app = await buildApp(ctx);
+const io = createRealtime(app, ctx);
 
-// --- Temps réel (Socket.IO partage le même serveur HTTP que Fastify) ---
-const io = new Server<ClientToServerEvents, ServerToClientEvents>(app.server, {
-  path: "/socket.io",
-  // Le front est servi sur la même origine (proxy Vite en dev, Caddy en prod) : pas de CORS.
-  serveClient: false,
-});
-
-io.on("connection", (socket) => {
-  app.log.debug({ id: socket.id }, "socket connecté");
-  socket.emit("server:hello", { serverVersion: VERSION, serverTime: Date.now() });
-
-  socket.on("client:ping", (ack) => {
-    if (typeof ack === "function") ack(Date.now());
-  });
-
-  socket.on("disconnect", (reason) => {
-    app.log.debug({ id: socket.id, reason }, "socket déconnecté");
-  });
-});
+// Ménage horaire des sessions expirées.
+const purgeTimer = setInterval(
+  () => {
+    ctx.sessions
+      .purgeExpired()
+      .then((n) => n > 0 && app.log.info(`${n} session(s) expirée(s) supprimée(s)`))
+      .catch((err) => app.log.error({ err }, "purge des sessions échouée"));
+  },
+  60 * 60 * 1000,
+);
+purgeTimer.unref();
 
 // --- Arrêt propre (docker stop envoie SIGTERM) ---
 async function shutdown(signal: string) {
   app.log.info(`${signal} reçu, arrêt en cours…`);
+  clearInterval(purgeTimer);
   await io.close();
   await app.close();
+  await database.close();
   process.exit(0);
 }
 process.once("SIGTERM", () => void shutdown("SIGTERM"));
