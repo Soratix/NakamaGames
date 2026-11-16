@@ -11,11 +11,12 @@ VPS ──► deploy.sh : docker compose pull + up -d   (le VPS ne build jamais 
 
 Sur le VPS, tout vit dans `/opt/nakamagames` :
 
-| Fichier       | Origine                         | Rôle                                    |
-| ------------- | ------------------------------- | --------------------------------------- |
-| `compose.yml` | copie de `deploy/compose.yml`   | les 3 conteneurs (caddy, app, postgres) |
-| `deploy.sh`   | copie de `deploy/deploy.sh`     | mise à jour                             |
-| `.env`        | créé à la main (droits **600**) | secrets de production (jamais dans Git) |
+| Fichier       | Origine                         | Rôle                                                              |
+| ------------- | ------------------------------- | ----------------------------------------------------------------- |
+| `compose.yml` | copie de `deploy/compose.yml`   | les 3 conteneurs (caddy, app, postgres)                           |
+| `deploy.sh`   | copie de `deploy/deploy.sh`     | mise à jour                                                       |
+| `backup.sh`   | copie de `deploy/backup.sh`     | sauvegarde quotidienne (cron, voir [sauvegardes](sauvegardes.md)) |
+| `.env`        | créé à la main (droits **600**) | secrets de production (jamais dans Git)                           |
 
 ## Réseau et sécurité
 
