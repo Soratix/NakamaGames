@@ -48,6 +48,9 @@ export function roomActions(socket: AppSocket) {
     stopGame: () => request((cb) => s().emit("game:stop", cb)),
     answer: (text: string) =>
       request<GameActionResult>((cb) => s().emit("game:action", { type: "answer", text }, cb)),
+    /** Nouvel ordre des éléments (questions de tri) : retenu à la fin du chrono. */
+    sort: (order: string[]) =>
+      request<GameActionResult>((cb) => s().emit("game:action", { type: "sort", order }, cb)),
   };
 }
 

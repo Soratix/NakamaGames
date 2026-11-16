@@ -31,9 +31,10 @@ describe("lecture des fichiers de questions", () => {
       [
         "Tags;Question;Réponses;Image;Crédit",
         "Géographie;Capitale de l'Australie ?;Canberra;;",
-        "Géographie|Histoire;Quel est ce monument ?;Tour Eiffel|La tour Eiffel;quiz/aB3dE5fG7hJ9kL.webp;Photo X, CC BY 4.0",
+        "Monuments;Quel est ce monument ?;Tour Eiffel|La tour Eiffel;quiz/aB3dE5fG7hJ9kL.webp;Photo X, CC BY 4.0",
         "Géographie;Sans réponse ?;;;",
         "Géographie;Mauvaise image ?;Oui;tour-eiffel.jpg;",
+        "Géographie|Histoire;Deux tags ?;Oui;;",
       ].join("\n"),
     );
     await writeFile(
@@ -51,19 +52,20 @@ describe("lecture des fichiers de questions", () => {
 
   afterAll(() => rm(dir, { recursive: true, force: true }));
 
-  it("lit CSV et JSON (tags multiples, ancien en-tête « theme »), rapporte les lignes invalides", async () => {
+  it("lit CSV et JSON (un tag, ancien en-tête « theme »), rapporte les lignes invalides", async () => {
     const { questions, errors, files } = await parseQuestionDir(dir);
     expect(files).toBe(3);
     expect(questions).toHaveLength(3);
-    expect(errors).toHaveLength(4);
+    expect(errors).toHaveLength(5);
     const report = errors.join("\n");
     expect(report).toMatch(/geo\.csv:4 .*réponse/);
     expect(report).toMatch(/geo\.csv:5 .*image/);
     expect(report).toMatch(/sci-1.*double/);
+    expect(report).toMatch(/geo.csv:6 .*1 tags maximum/);
     expect(report).toMatch(/casse\.json : JSON invalide/);
 
     expect(questions.find((q) => q.image)).toMatchObject({
-      tagNames: ["Géographie", "Histoire"],
+      tagNames: ["Monuments"],
       // « La tour Eiffel » = « Tour Eiffel » une fois l'article retiré : doublon supprimé.
       answers: ["Tour Eiffel"],
       image: "quiz/aB3dE5fG7hJ9kL.webp",

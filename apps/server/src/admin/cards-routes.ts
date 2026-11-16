@@ -1,5 +1,14 @@
+import { randomBytes } from "node:crypto";
 import type { FastifyInstance } from "fastify";
-import { QUESTION_LIMITS, type AdminCategory, type AdminTag } from "@nakamagames/shared";
+import { z } from "zod";
+import {
+  QUESTION_LIMITS,
+  SORT_LIMITS,
+  type AdminCategory,
+  type AdminTag,
+} from "@nakamagames/shared";
+import { IMAGE_PATH } from "../games/quiz/bank";
+import type { SortData } from "../games/quiz/service";
 import type { AppContext } from "../context";
 import { validateCard, validateCategory } from "../games/quiz/cards";
 
@@ -134,6 +143,92 @@ export async function tagRoutes(admin: FastifyInstance, ctx: AppContext) {
 
   admin.delete<{ Params: { id: string } }>("/api/admin/quiz/tags/:id", async (request, reply) => {
     if (!UUID.test(request.params.id) || !(await quiz.removeTag(request.params.id))) {
+      return reply.code(404).send({ error: "introuvable" });
+    }
+    return reply.code(204).send();
+  });
+}
+
+const SortItemSchema = z.object({
+  id: z
+    .string()
+    .regex(/^[a-z0-9]{1,16}$/)
+    .optional(),
+  text: z.string().trim().max(SORT_LIMITS.text, "texte d'élément trop long").nullish(),
+  image: z.string().regex(IMAGE_PATH, "image invalide").nullish(),
+  detail: z.string().trim().max(SORT_LIMITS.detail, "détail trop long").nullish(),
+});
+
+const SortSchema = z.object({
+  tagIds: z.array(z.uuid()).max(QUESTION_LIMITS.tags, "un seul tag"),
+  prompt: z
+    .string({ error: "consigne manquante" })
+    .trim()
+    .min(3, "consigne manquante")
+    .max(QUESTION_LIMITS.prompt, "consigne trop longue"),
+  items: z
+    .array(SortItemSchema, { error: "éléments manquants" })
+    .min(SORT_LIMITS.minItems, `au moins ${SORT_LIMITS.minItems} éléments`)
+    .max(SORT_LIMITS.maxItems, `${SORT_LIMITS.maxItems} éléments maximum`),
+});
+
+/** Valide une question de tri : chaque élément est un texte et/ou une image. */
+export function validateSort(
+  raw: unknown,
+  isKnownTag: (id: string) => boolean,
+): { ok: true; value: SortData } | { ok: false; reason: string } {
+  const parsed = SortSchema.safeParse(raw);
+  if (!parsed.success) {
+    return { ok: false, reason: parsed.error.issues.map((i) => i.message).join(", ") };
+  }
+  const ids = new Set<string>();
+  const items: SortData["items"] = [];
+  for (const [n, item] of parsed.data.items.entries()) {
+    const text = item.text || null;
+    const image = item.image || null;
+    if (!text && !image) return { ok: false, reason: `élément ${n + 1} : texte ou image attendu` };
+    let id = item.id && !ids.has(item.id) ? item.id : randomBytes(4).toString("hex");
+    while (ids.has(id)) id = randomBytes(4).toString("hex");
+    ids.add(id);
+    items.push({ id, text, image, detail: item.detail || null });
+  }
+  return {
+    ok: true,
+    value: {
+      tagIds: [...new Set(parsed.data.tagIds)].filter(isKnownTag),
+      prompt: parsed.data.prompt,
+      items,
+    },
+  };
+}
+
+/** Questions de tri (éléments à remettre dans l'ordre). */
+export async function sortRoutes(admin: FastifyInstance, ctx: AppContext) {
+  const quiz = ctx.quiz;
+
+  admin.get("/api/admin/quiz/sorts", async () => quiz.listSorts());
+
+  const save = async (id: string | null, body: unknown) => {
+    const result = validateSort(body, (t) => quiz.bank.hasTag(t));
+    if (!result.ok) return { status: 400, body: { error: result.reason } };
+    const saved = await quiz.saveSort(id, result.value);
+    if (!saved) return { status: 404, body: { error: "introuvable" } };
+    return { status: id ? 200 : 201, body: saved };
+  };
+
+  admin.post("/api/admin/quiz/sorts", async (request, reply) => {
+    const res = await save(null, request.body);
+    return reply.code(res.status).send(res.body);
+  });
+
+  admin.put<{ Params: { id: string } }>("/api/admin/quiz/sorts/:id", async (request, reply) => {
+    if (!UUID.test(request.params.id)) return reply.code(404).send({ error: "introuvable" });
+    const res = await save(request.params.id, request.body);
+    return reply.code(res.status).send(res.body);
+  });
+
+  admin.delete<{ Params: { id: string } }>("/api/admin/quiz/sorts/:id", async (request, reply) => {
+    if (!UUID.test(request.params.id) || !(await quiz.removeSort(request.params.id))) {
       return reply.code(404).send({ error: "introuvable" });
     }
     return reply.code(204).send();

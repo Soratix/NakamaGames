@@ -6,6 +6,7 @@ import { cardToQuestions, cleanAnswers, validateCard, validateCategory } from ".
 const personnage: QuizCategoryRow = {
   id: "00000000-0000-4000-8000-000000000001",
   name: "Personnage",
+  kind: "image",
   prompts: [
     { id: "nom", text: "Comment s'appelle ce personnage ?" },
     { id: "oeuvre", text: "De quelle œuvre vient ce personnage ?" },
@@ -18,6 +19,7 @@ const card = (id: string, answers: Record<string, string[]>): QuizCardRow => ({
   categoryId: personnage.id,
   tagIds: ["manga"],
   image: "quiz/abcdefgh1234.webp",
+  quote: null,
   credit: null,
   answers,
   createdAt: new Date(),
@@ -80,16 +82,12 @@ describe("fiches", () => {
   it("valide une fiche : image obligatoire, au moins une réponse, questions types connues", () => {
     const base = {
       categoryId: personnage.id,
-      tagIds: [
-        "11111111-1111-4111-8111-111111111111",
-        "22222222-2222-4222-8222-222222222222",
-        "11111111-1111-4111-8111-111111111111",
-      ],
+      tagIds: ["11111111-1111-4111-8111-111111111111"],
       image: "quiz/abcdefgh1234.webp",
       credit: "",
       answers: { nom: ["Goku"], inconnu: ["x"] },
     };
-    // Tags : dédoublonnés, et seuls les tags existants sont gardés.
+    // Un seul tag ; un tag inconnu est ignoré.
     const known = (id: string) => id === "11111111-1111-4111-8111-111111111111";
     const ok = validateCard(base, personnage, known);
     expect(ok).toEqual({
@@ -97,10 +95,31 @@ describe("fiches", () => {
       value: {
         ...base,
         tagIds: ["11111111-1111-4111-8111-111111111111"],
+        quote: null,
         credit: null,
         answers: { nom: ["Goku"] },
       },
     });
+    expect(
+      validateCard(
+        { ...base, tagIds: ["22222222-2222-4222-8222-222222222222"] },
+        personnage,
+        known,
+      ),
+    ).toMatchObject({
+      ok: true,
+      value: { tagIds: [] },
+    });
+    expect(
+      validateCard(
+        {
+          ...base,
+          tagIds: ["11111111-1111-4111-8111-111111111111", "22222222-2222-4222-8222-222222222222"],
+        },
+        personnage,
+        known,
+      ),
+    ).toMatchObject({ ok: false });
     expect(validateCard({ ...base, image: "" }, personnage, known)).toMatchObject({ ok: false });
     expect(validateCard({ ...base, answers: { nom: [] } }, personnage, known)).toMatchObject({
       ok: false,
@@ -110,6 +129,34 @@ describe("fiches", () => {
       ok: false,
       reason: "catégorie inconnue",
     });
+  });
+
+  it("fiche texte (citation) : texte obligatoire, pas d'image, citation affichée en partie", () => {
+    const citation: QuizCategoryRow = {
+      ...personnage,
+      id: "00000000-0000-4000-8000-000000000002",
+      name: "Citation",
+      kind: "text",
+      prompts: [{ id: "auteur", text: "Qui a dit cette citation ?" }],
+    };
+    const raw = {
+      categoryId: citation.id,
+      tagIds: [],
+      image: "quiz/abcdefgh1234.webp",
+      quote: "  Je suis ton père.  ",
+      answers: { auteur: ["Dark Vador", "Darth Vader"] },
+    };
+    const ok = validateCard(raw, citation, () => true);
+    expect(ok).toMatchObject({ ok: true, value: { image: null, quote: "Je suis ton père." } });
+    expect(validateCard({ ...raw, quote: "" }, citation, () => true)).toMatchObject({
+      ok: false,
+      reason: expect.stringMatching(/texte/),
+    });
+    const [q] = cardToQuestions(
+      { ...card("vador", { auteur: ["Dark Vador"] }), image: null, quote: "Je suis ton père." },
+      citation,
+    );
+    expect(q).toMatchObject({ quote: "Je suis ton père.", image: null, reveal: "Dark Vador" });
   });
 
   it("valide une catégorie et garde les identifiants des questions types existantes", () => {

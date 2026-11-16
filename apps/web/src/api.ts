@@ -2,8 +2,11 @@ import type {
   AdminCard,
   AdminCardList,
   AdminCategory,
+  AdminSort,
+  AdminSortList,
   AdminTag,
   CardInput,
+  SortInput,
   CategoryInput,
   AdminQuestion,
   AdminQuestionList,
@@ -91,6 +94,13 @@ export const adminApi = {
       ? call<AdminTag>("PUT", `/api/admin/quiz/tags/${id}`, { name })
       : call<AdminTag>("POST", "/api/admin/quiz/tags", { name }),
   removeTag: (id: string) => call<void>("DELETE", `/api/admin/quiz/tags/${id}`),
+
+  sorts: () => call<AdminSortList>("GET", "/api/admin/quiz/sorts"),
+  saveSort: (id: string | null, s: SortInput) =>
+    id
+      ? call<AdminSort>("PUT", `/api/admin/quiz/sorts/${id}`, s)
+      : call<AdminSort>("POST", "/api/admin/quiz/sorts", s),
+  removeSort: (id: string) => call<void>("DELETE", `/api/admin/quiz/sorts/${id}`),
 };
 
 /** Lien de connexion : navigation complète vers le serveur, qui redirige vers Discord. */

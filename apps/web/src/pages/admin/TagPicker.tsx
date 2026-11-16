@@ -3,8 +3,8 @@ import { QUESTION_LIMITS, type AdminTag } from "@nakamagames/shared";
 import { adminApi } from "../../api";
 
 /**
- * Choix des tags d'une question ou d'une fiche : clic sur une étiquette pour l'ajouter ou la
- * retirer ; « + nouveau tag » pour en créer un sans quitter le formulaire.
+ * Choix du tag d'une question ou d'une fiche (un seul) : clic sur une étiquette pour la choisir ;
+ * « + nouveau tag » pour en créer un sans quitter le formulaire.
  */
 export function TagPicker({
   tags,
@@ -21,11 +21,9 @@ export function TagPicker({
   const [creating, setCreating] = useState(false);
   const [name, setName] = useState("");
   const [error, setError] = useState<string | null>(null);
-  const full = value.length >= QUESTION_LIMITS.tags;
-
-  function toggle(id: string) {
-    if (value.includes(id)) onChange(value.filter((t) => t !== id));
-    else if (!full) onChange([...value, id]);
+  // Un seul tag : choisir une étiquette remplace la précédente.
+  function choose(id: string) {
+    onChange(value.includes(id) ? [] : [id]);
   }
 
   async function create() {
@@ -33,7 +31,7 @@ export function TagPicker({
     if (!clean) return;
     const existing = tags.find((t) => t.name.toLowerCase() === clean.toLowerCase());
     if (existing) {
-      if (!value.includes(existing.id) && !full) onChange([...value, existing.id]);
+      onChange([existing.id]);
       setName("");
       setCreating(false);
       return;
@@ -41,7 +39,7 @@ export function TagPicker({
     try {
       const tag = await adminApi.saveTag(null, clean);
       onTagCreated(tag);
-      if (!full) onChange([...value, tag.id]);
+      onChange([tag.id]);
       setName("");
       setCreating(false);
       setError(null);
@@ -52,17 +50,17 @@ export function TagPicker({
 
   return (
     <div className="flex flex-col gap-2">
-      <div className="flex flex-wrap gap-1.5" role="group" aria-label="Tags">
+      <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label="Tag">
         {tags.map((t) => {
           const active = value.includes(t.id);
           return (
             <button
               key={t.id}
               type="button"
-              aria-pressed={active}
-              disabled={!active && full}
-              onClick={() => toggle(t.id)}
-              className={`rounded-full border px-3 py-1 text-sm transition disabled:opacity-40 ${
+              role="radio"
+              aria-checked={active}
+              onClick={() => choose(t.id)}
+              className={`rounded-full border px-3 py-1 text-sm transition ${
                 active
                   ? "border-violet-500 bg-violet-600/30 text-violet-100"
                   : "border-zinc-700 text-zinc-400 hover:border-zinc-500 hover:text-zinc-200"
@@ -119,9 +117,6 @@ export function TagPicker({
         </div>
       )}
       {error && <p className="text-xs text-red-400">{error}</p>}
-      {full && (
-        <p className="text-xs text-zinc-500">{QUESTION_LIMITS.tags} tags maximum par question.</p>
-      )}
     </div>
   );
 }

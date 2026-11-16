@@ -1,8 +1,10 @@
+import { randomInt } from "node:crypto";
 import {
   QUIZ_ANSWER_MAX,
   QUIZ_COUNTDOWN_MS,
   QUIZ_POINTS_MAX,
   QUIZ_REVEAL_MS,
+  quizSortPoints,
   quizSpeedPoints,
   type QuizAnswerResult,
   type QuizGuess,
@@ -29,10 +31,10 @@ export const DEFAULT_TIMINGS: QuizTimings = {
 const ATTEMPTS_PER_QUESTION = 60;
 const GUESSES_SHOWN = 30;
 
-const AnswerAction = z.object({
-  type: z.literal("answer"),
-  text: z.string().max(QUIZ_ANSWER_MAX * 2),
-});
+const Action = z.discriminatedUnion("type", [
+  z.object({ type: z.literal("answer"), text: z.string().max(QUIZ_ANSWER_MAX * 2) }),
+  z.object({ type: z.literal("sort"), order: z.array(z.string().max(64)).max(20) }),
+]);
 
 /**
  * Une partie de quiz : compte à rebours → (question → révélation) × N → résultats.
@@ -54,6 +56,9 @@ export class QuizGame implements GameInstance {
   private guesses: QuizGuess[] = [];
   private guessSeq = 0;
   private _running = false;
+  /** Questions de tri : ordre de départ (mélangé, le même pour tous) et ordre de chaque joueur. */
+  private shuffled: string[] = [];
+  private readonly orders = new Map<string, string[]>();
 
   constructor(
     private readonly host: GameHost,
@@ -102,10 +107,23 @@ export class QuizGame implements GameInstance {
     this.firstFoundAt = null;
     this.firstFoundBy = null;
     this.guesses = [];
+    this.orders.clear();
+    const q = this.current!;
+    this.shuffled = q.kind === "sort" ? shuffleOrder((q.sortItems ?? []).map((i) => i.id)) : [];
     this.enter("question", this.settings.timePerQuestion * 1000, () => this.reveal());
   }
 
   private reveal() {
+    const q = this.current;
+    // Tri : l'ordre affiché à la fin du chrono est celui qui compte (pas de validation).
+    if (q?.kind === "sort" && this.phase === "question") {
+      const correct = (q.sortItems ?? []).map((i) => i.id);
+      for (const p of this.host.players()) {
+        const points = quizSortPoints(this.orders.get(p.id) ?? this.shuffled, correct);
+        this.found.set(p.id, points);
+        this.scores.set(p.id, (this.scores.get(p.id) ?? 0) + points);
+      }
+    }
     this.enter("reveal", this.timings.revealMs, () => this.nextQuestion());
   }
 
@@ -123,10 +141,24 @@ export class QuizGame implements GameInstance {
   }
 
   action(playerId: string, payload: unknown): QuizAnswerResult {
-    const parsed = AnswerAction.safeParse(payload);
+    const parsed = Action.safeParse(payload);
     if (!parsed.success) throw new RoomError("invalid");
     const question = this.current;
     if (this.phase !== "question" || !question) throw new RoomError("no_game");
+
+    if (parsed.data.type === "sort") {
+      if (question.kind !== "sort") throw new RoomError("invalid");
+      const order = parsed.data.order;
+      // Doit être une permutation exacte des éléments affichés.
+      const ids = [...this.shuffled].sort();
+      if (order.length !== ids.length || [...order].sort().some((id, i) => id !== ids[i])) {
+        throw new RoomError("invalid");
+      }
+      this.orders.set(playerId, order);
+      return { correct: false };
+    }
+    if (question.kind === "sort") throw new RoomError("invalid");
+
     const text = parsed.data.text.trim().slice(0, QUIZ_ANSWER_MAX);
     if (!text) throw new RoomError("invalid");
 
@@ -170,7 +202,7 @@ export class QuizGame implements GameInstance {
 
   allowChat(_playerId: string, text: string): boolean {
     const question = this.current;
-    if (this.phase !== "question" || !question) return true;
+    if (this.phase !== "question" || !question || question.kind === "sort") return true;
     return !revealsAnswer(text, question.answers);
   }
 
@@ -179,10 +211,18 @@ export class QuizGame implements GameInstance {
     else this.host.changed();
   }
 
-  snapshotFor(_playerId: string): QuizSnapshot {
+  snapshotFor(playerId: string): QuizSnapshot {
     const q = this.current;
     const showQuestion = (this.phase === "question" || this.phase === "reveal") && q;
     const showAnswer = this.phase === "reveal" && q;
+    const isSort = q?.kind === "sort";
+    const item = (i: NonNullable<QuizQuestion["sortItems"]>[number], withDetail: boolean) => ({
+      id: i.id,
+      text: i.text,
+      imageUrl: i.image ? this.mediaUrl(i.image) : null,
+      ...(withDetail && { detail: i.detail }),
+    });
+    const byId = new Map((q?.sortItems ?? []).map((i) => [i.id, i]));
     return {
       gameId: "quiz",
       phase: this.phase,
@@ -192,12 +232,21 @@ export class QuizGame implements GameInstance {
       durationMs: this.durationMs,
       question: showQuestion
         ? {
+            kind: isSort ? "sort" : "answer",
             prompt: q.prompt,
             imageUrl: q.image ? this.mediaUrl(q.image) : null,
+            quote: q.quote ?? null,
             tags: q.tags.map(this.tagName).filter((n): n is string => !!n),
+            // Ordre de départ mélangé, sans les détails (ils trahiraient la réponse).
+            items: isSort ? this.shuffled.map((id) => item(byId.get(id)!, false)) : null,
           }
         : null,
-      answer: showAnswer ? (q.reveal ?? q.answers[0]!) : null,
+      answer: showAnswer && !isSort ? (q.reveal ?? q.answers[0]!) : null,
+      sortAnswer: showAnswer && isSort ? (q.sortItems ?? []).map((i) => item(i, true)) : null,
+      yourOrder:
+        isSort && (this.phase === "question" || this.phase === "reveal")
+          ? (this.orders.get(playerId) ?? this.shuffled)
+          : null,
       scores: this.host
         .players()
         .map((p) => ({
@@ -211,4 +260,18 @@ export class QuizGame implements GameInstance {
       firstFoundBy: this.firstFoundBy,
     };
   }
+}
+
+/** Mélange l'ordre des éléments, en évitant (si possible) de tomber sur le bon ordre. */
+function shuffleOrder(ids: string[]): string[] {
+  if (ids.length < 2) return [...ids];
+  for (let attempt = 0; attempt < 10; attempt++) {
+    const out = [...ids];
+    for (let i = out.length - 1; i > 0; i--) {
+      const j = randomInt(i + 1);
+      [out[i], out[j]] = [out[j]!, out[i]!];
+    }
+    if (out.some((id, i) => id !== ids[i])) return out;
+  }
+  return [...ids].reverse();
 }

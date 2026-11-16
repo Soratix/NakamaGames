@@ -2,6 +2,7 @@ import { randomBytes } from "node:crypto";
 import { z } from "zod";
 import {
   CARD_LIMITS,
+  SORT_LIMITS,
   QUESTION_LIMITS,
   normalizeAnswer,
   type CardInput,
@@ -14,26 +15,7 @@ import type { QuizQuestion } from "./bank";
 // Fiches : une image + les réponses de chaque « question type » de sa catégorie.
 // Chaque fiche génère une question par question type renseignée.
 
-/** Catégories créées au premier démarrage (modifiables ensuite depuis l'administration). */
-export const DEFAULT_CATEGORIES: Array<{ name: string; prompts: CategoryPrompt[] }> = [
-  {
-    name: "Personnage",
-    prompts: [
-      { id: "nom", text: "Comment s'appelle ce personnage ?" },
-      { id: "oeuvre", text: "De quelle œuvre vient ce personnage ?" },
-    ],
-  },
-  {
-    name: "Lieu / monument",
-    prompts: [
-      { id: "nom", text: "Quel est ce lieu ?" },
-      { id: "pays", text: "Dans quel pays se trouve ce lieu ?" },
-    ],
-  },
-  { name: "Affiche", prompts: [{ id: "titre", text: "Quel est ce film ou cette série ?" }] },
-  { name: "Drapeau", prompts: [{ id: "pays", text: "De quel pays est ce drapeau ?" }] },
-  { name: "Logo", prompts: [{ id: "marque", text: "Quelle est cette marque ?" }] },
-];
+// Catégories par défaut : créées par la migration 0005 (modifiables ensuite).
 
 const IMAGE_PATH = /^quiz\/[A-Za-z0-9_-]{8,64}\.webp$/;
 
@@ -50,6 +32,7 @@ export function cleanAnswers(list: readonly string[]): string[] {
 }
 
 const CategorySchema = z.object({
+  kind: z.enum(["image", "text"]).default("image"),
   name: z
     .string({ error: "nom manquant" })
     .trim()
@@ -73,7 +56,8 @@ const CategorySchema = z.object({
 export function validateCategory(
   raw: unknown,
 ):
-  { ok: true; value: { name: string; prompts: CategoryPrompt[] } } | { ok: false; reason: string } {
+  | { ok: true; value: { name: string; kind: "image" | "text"; prompts: CategoryPrompt[] } }
+  | { ok: false; reason: string } {
   const parsed = CategorySchema.safeParse(raw);
   if (!parsed.success) {
     return { ok: false, reason: parsed.error.issues.map((i) => i.message).join(", ") };
@@ -85,7 +69,7 @@ export function validateCategory(
     ids.add(id);
     return { id, text: p.text };
   });
-  return { ok: true, value: { name: parsed.data.name, prompts } };
+  return { ok: true, value: { name: parsed.data.name, kind: parsed.data.kind, prompts } };
 }
 
 const CardSchema = z.object({
@@ -93,7 +77,8 @@ const CardSchema = z.object({
   tagIds: z
     .array(z.uuid(), { error: "tags invalides" })
     .max(QUESTION_LIMITS.tags, `${QUESTION_LIMITS.tags} tags maximum`),
-  image: z.string({ error: "image obligatoire" }).regex(IMAGE_PATH, "image obligatoire"),
+  image: z.string().regex(IMAGE_PATH, "image invalide").nullish(),
+  quote: z.string().trim().max(SORT_LIMITS.quote, "texte trop long (600 caractères max)").nullish(),
   credit: z.string().trim().max(QUESTION_LIMITS.credit).nullish(),
   answers: z.record(z.string(), z.array(z.string().max(QUESTION_LIMITS.answer * 2)), {
     error: "réponses manquantes",
@@ -103,7 +88,7 @@ const CardSchema = z.object({
 /** Valide une fiche par rapport aux questions types de sa catégorie. */
 export function validateCard(
   raw: unknown,
-  category: Pick<QuizCategoryRow, "prompts"> | undefined,
+  category: Pick<QuizCategoryRow, "prompts" | "kind"> | undefined,
   isKnownTag: (id: string) => boolean,
 ): { ok: true; value: CardInput } | { ok: false; reason: string } {
   const parsed = CardSchema.safeParse(raw);
@@ -111,6 +96,13 @@ export function validateCard(
     return { ok: false, reason: parsed.error.issues.map((i) => i.message).join(", ") };
   }
   if (!category) return { ok: false, reason: "catégorie inconnue" };
+  // Fiche image : image obligatoire ; fiche texte (citation, paroles) : texte obligatoire.
+  const image = category.kind === "image" ? (parsed.data.image ?? null) : null;
+  const quote = category.kind === "text" ? parsed.data.quote || null : null;
+  if (category.kind === "image" && !image) return { ok: false, reason: "image obligatoire" };
+  if (category.kind === "text" && !quote) {
+    return { ok: false, reason: "texte (citation ou paroles) obligatoire" };
+  }
   const answers: Record<string, string[]> = {};
   for (const p of category.prompts) {
     const list = cleanAnswers(parsed.data.answers[p.id] ?? []);
@@ -124,7 +116,8 @@ export function validateCard(
     value: {
       categoryId: parsed.data.categoryId,
       tagIds: [...new Set(parsed.data.tagIds)].filter(isKnownTag),
-      image: parsed.data.image,
+      image,
+      quote,
       credit: parsed.data.credit || null,
       answers,
     },
@@ -142,6 +135,7 @@ export function cardToQuestions(card: QuizCardRow, category: QuizCategoryRow): Q
     prompt: p.text,
     answers: card.answers[p.id]!,
     image: card.image,
+    quote: card.quote,
     credit: card.credit,
     group: card.id,
     reveal,

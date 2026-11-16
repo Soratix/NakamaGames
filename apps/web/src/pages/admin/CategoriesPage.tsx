@@ -1,5 +1,10 @@
 import { useEffect, useState, type FormEvent } from "react";
-import { CARD_LIMITS, QUESTION_LIMITS, type AdminCategory } from "@nakamagames/shared";
+import {
+  CARD_LIMITS,
+  QUESTION_LIMITS,
+  type AdminCategory,
+  type CategoryKind,
+} from "@nakamagames/shared";
 import { adminApi } from "../../api";
 import { AdminOnly } from "./AdminTabs";
 
@@ -93,7 +98,9 @@ function CategoriesAdmin() {
             <div className="min-w-0 flex-1">
               <p className="font-semibold">
                 {c.name}{" "}
-                <span className="text-sm font-normal text-zinc-500">· {c.cardCount} fiche(s)</span>
+                <span className="text-sm font-normal text-zinc-500">
+                  · {c.kind === "text" ? "texte" : "image"} · {c.cardCount} fiche(s)
+                </span>
               </p>
               <ul className="mt-1 list-disc pl-5 text-sm text-zinc-300">
                 {c.prompts.map((p) => (
@@ -152,6 +159,9 @@ function CategoryEditor({
   onCancel: () => void;
 }) {
   const [name, setName] = useState(category?.name ?? "");
+  const [kind, setKind] = useState<CategoryKind>(category?.kind ?? "image");
+  // Le support ne change plus une fois que la catégorie contient des fiches.
+  const kindLocked = !!category && category.cardCount > 0;
   const [prompts, setPrompts] = useState<Array<{ id?: string; text: string }>>(
     category?.prompts ?? [{ text: "" }],
   );
@@ -173,6 +183,7 @@ function CategoryEditor({
     try {
       await adminApi.saveCategory(category?.id ?? null, {
         name: name.trim(),
+        kind,
         prompts: cleaned.map((p) => ({ id: p.id, text: p.text.trim() })),
       });
       onSaved();
@@ -205,6 +216,39 @@ function CategoryEditor({
           placeholder="ex. Personnage, Monument, Pokémon…"
           className={input}
         />
+      </div>
+
+      <div className="flex flex-col gap-1.5">
+        <span className="text-sm font-medium">Les fiches montrent…</span>
+        <div className="flex gap-2" role="radiogroup" aria-label="Support des fiches">
+          {(
+            [
+              ["image", "une image"],
+              ["text", "un texte (citation, paroles…)"],
+            ] as const
+          ).map(([value, label]) => (
+            <button
+              key={value}
+              type="button"
+              role="radio"
+              aria-checked={kind === value}
+              disabled={kindLocked}
+              onClick={() => setKind(value)}
+              className={`rounded-full border px-3 py-1 text-sm transition disabled:opacity-50 ${
+                kind === value
+                  ? "border-sky-500 bg-sky-600/30 text-sky-100"
+                  : "border-zinc-700 text-zinc-400 hover:border-zinc-500"
+              }`}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+        {kindLocked && (
+          <p className="text-xs text-zinc-500">
+            Non modifiable : la catégorie contient des fiches.
+          </p>
+        )}
       </div>
 
       <div className="flex flex-col gap-2">

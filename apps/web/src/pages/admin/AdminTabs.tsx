@@ -6,6 +6,7 @@ import { NotFoundPage } from "../NotFoundPage";
 const TABS = [
   { to: "/admin/questions", label: "Questions" },
   { to: "/admin/fiches", label: "Fiches" },
+  { to: "/admin/tri", label: "Tri" },
   { to: "/admin/categories", label: "Catégories" },
   { to: "/admin/tags", label: "Tags" },
 ];

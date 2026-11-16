@@ -96,9 +96,13 @@ export interface QuizSnapshot {
   endsAt: number;
   durationMs: number;
   /** Présente pendant « question » et « reveal » uniquement. */
-  question: { prompt: string; imageUrl: string | null; tags: string[] } | null;
-  /** Bonnes réponses : uniquement pendant « reveal » et « results ». */
+  question: QuizQuestionView | null;
+  /** Bonne réponse (questions à réponse libre) : uniquement pendant « reveal ». */
   answer: string | null;
+  /** Bon ordre (questions de tri) : uniquement pendant « reveal ». */
+  sortAnswer: QuizSortItem[] | null;
+  /** Ordre actuel du joueur (questions de tri), pour retrouver son classement après une reconnexion. */
+  yourOrder: string[] | null;
   /** Classement (score décroissant). */
   scores: QuizScore[];
   /** Mauvaises propositions (si l'option est activée), question en cours. */
@@ -107,8 +111,39 @@ export interface QuizSnapshot {
   firstFoundBy: string | null;
 }
 
+export interface QuizSortItem {
+  id: string;
+  text: string | null;
+  imageUrl: string | null;
+  /** Détail montré à la révélation (ex. une date). */
+  detail?: string | null;
+}
+
+/** Ce que voient les joueurs d'une question. */
+export interface QuizQuestionView {
+  /** « answer » : réponse tapée ; « sort » : éléments à remettre dans l'ordre. */
+  kind: "answer" | "sort";
+  prompt: string;
+  imageUrl: string | null;
+  /** Texte affiché en citation (citations, paroles). */
+  quote: string | null;
+  tags: string[];
+  /** Éléments à ranger (mélangés), questions de tri uniquement. */
+  items: QuizSortItem[] | null;
+}
+
+/** Points d'une question de tri : proportionnels aux éléments bien placés (pas de rapidité). */
+export function quizSortPoints(order: readonly string[], correct: readonly string[]): number {
+  if (correct.length === 0) return 0;
+  const good = correct.filter((id, i) => order[i] === id).length;
+  return Math.round((QUIZ_POINTS_MAX * good) / correct.length);
+}
+
 /** Action envoyée par un joueur pendant la partie. */
-export type QuizAction = { type: "answer"; text: string };
+export type QuizAction =
+  | { type: "answer"; text: string }
+  /** Nouvel ordre des éléments (questions de tri) : retenu tel quel à la fin du chrono. */
+  | { type: "sort"; order: string[] };
 
 /** Réponse du serveur à une proposition. */
 export interface QuizAnswerResult {

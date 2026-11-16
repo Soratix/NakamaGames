@@ -29,6 +29,17 @@ export interface QuizQuestion {
   group?: string;
   /** Texte affiché à la révélation (fiche complète, ex. « Izuku Midoriya — My Hero Academia »). */
   reveal?: string;
+  /** « answer » (défaut) : réponse tapée ; « sort » : éléments à remettre dans l'ordre. */
+  kind?: "answer" | "sort";
+  /** Texte affiché en citation (fiches citation / paroles). */
+  quote?: string | null;
+  /** Questions de tri : éléments dans le BON ordre. */
+  sortItems?: Array<{
+    id: string;
+    text: string | null;
+    image: string | null;
+    detail: string | null;
+  }>;
 }
 
 /** Question lue dans un fichier ou un formulaire : tags désignés par leur nom. */

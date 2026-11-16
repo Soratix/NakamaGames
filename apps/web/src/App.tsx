@@ -11,6 +11,7 @@ import { QuestionsPage } from "./pages/admin/QuestionsPage";
 import { CardsPage } from "./pages/admin/CardsPage";
 import { CategoriesPage } from "./pages/admin/CategoriesPage";
 import { TagsPage } from "./pages/admin/TagsPage";
+import { SortsPage } from "./pages/admin/SortsPage";
 
 export function App() {
   return (
@@ -26,6 +27,7 @@ export function App() {
             <Route path="admin/fiches" element={<CardsPage />} />
             <Route path="admin/categories" element={<CategoriesPage />} />
             <Route path="admin/tags" element={<TagsPage />} />
+            <Route path="admin/tri" element={<SortsPage />} />
             <Route path="confidentialite" element={<PrivacyPage />} />
             <Route path="*" element={<NotFoundPage />} />
           </Route>

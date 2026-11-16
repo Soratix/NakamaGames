@@ -68,7 +68,7 @@ function TagsAdmin() {
       <header>
         <h1 className="text-2xl font-bold">Tags</h1>
         <p className="text-sm text-zinc-400">
-          Les questions et fiches portent un ou plusieurs tags ; l'hôte d'une partie choisit les
+          Chaque question, fiche ou question de tri porte un tag ; l'hôte d'une partie choisit les
           tags inclus et exclus.
         </p>
       </header>

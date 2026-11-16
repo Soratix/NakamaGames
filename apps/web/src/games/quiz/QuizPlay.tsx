@@ -3,6 +3,7 @@ import { QUIZ_ANSWER_MAX, type QuizSnapshot, type RoomPlayer } from "@nakamagame
 import { errorMessage, type RoomActions } from "../../realtime/roomActions";
 import { useCountdown } from "../../realtime/useCountdown";
 import { Scoreboard } from "./Scoreboard";
+import { SortBoard, SortReveal } from "./SortBoard";
 
 type Feedback = { kind: "wrong"; text: string } | { kind: "error"; text: string } | null;
 
@@ -96,20 +97,40 @@ export function QuizPlay({
                   draggable={false}
                 />
               )}
+              {game.question.quote && (
+                <blockquote className="max-w-xl border-l-4 border-violet-500 bg-zinc-950/60 px-5 py-3 text-left text-lg whitespace-pre-line text-zinc-100 italic sm:text-xl">
+                  « {game.question.quote} »
+                </blockquote>
+              )}
               <p className="text-xl font-semibold sm:text-2xl">{game.question.prompt}</p>
               {game.phase === "question" ? (
                 <p className="font-mono text-sm text-zinc-400 tabular-nums">{seconds} s</p>
-              ) : (
+              ) : game.answer ? (
                 <p className="rounded-xl bg-emerald-900/40 px-4 py-2 text-lg">
                   Réponse : <strong className="text-emerald-200">{game.answer}</strong>
                 </p>
-              )}
+              ) : null}
             </>
           )
         )}
       </div>
 
-      {game.phase === "question" && (
+      {game.phase === "question" && game.question?.kind === "sort" && game.question.items && (
+        <SortBoard
+          key={game.index}
+          items={game.question.items}
+          initialOrder={game.yourOrder ?? []}
+          actions={actions}
+        />
+      )}
+      {game.phase === "reveal" && game.sortAnswer && (
+        <SortReveal
+          answer={game.sortAnswer}
+          yourOrder={game.yourOrder}
+          points={me?.points ?? null}
+        />
+      )}
+      {game.phase === "question" && game.question?.kind !== "sort" && (
         <AnswerInput key={game.index} found={found} points={me?.points ?? null} actions={actions} />
       )}
 

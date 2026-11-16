@@ -2,7 +2,8 @@
 
 export const QUESTION_LIMITS = {
   tag: 40,
-  tags: 8,
+  /** Un seul tag par question / fiche (le modèle en garde une liste, pour évoluer si besoin). */
+  tags: 1,
   prompt: 500,
   answer: 100,
   answers: 30,
@@ -68,8 +69,12 @@ export interface CategoryPrompt {
   text: string;
 }
 
+/** Support des fiches d'une catégorie : image (personnage, drapeau…) ou texte (citation…). */
+export type CategoryKind = "image" | "text";
+
 export interface CategoryInput {
   name: string;
+  kind: CategoryKind;
   /** Sans id = nouvelle question type. */
   prompts: Array<{ id?: string; text: string }>;
 }
@@ -77,6 +82,7 @@ export interface CategoryInput {
 export interface AdminCategory {
   id: string;
   name: string;
+  kind: CategoryKind;
   prompts: CategoryPrompt[];
   cardCount: number;
 }
@@ -84,7 +90,10 @@ export interface AdminCategory {
 export interface CardInput {
   categoryId: string;
   tagIds: string[];
-  image: string;
+  /** Image (catégorie « image ») ou null. */
+  image: string | null;
+  /** Texte affiché en citation (catégorie « text ») ou null. */
+  quote: string | null;
   credit: string | null;
   /** Réponses acceptées par question type (clé = id du prompt). */
   answers: Record<string, string[]>;
@@ -92,7 +101,7 @@ export interface CardInput {
 
 export interface AdminCard extends CardInput {
   id: string;
-  imageUrl: string;
+  imageUrl: string | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -100,5 +109,51 @@ export interface AdminCard extends CardInput {
 export interface AdminCardList {
   cards: AdminCard[];
   categories: AdminCategory[];
+  tags: AdminTag[];
+}
+
+// --- Questions de tri ---
+
+export const SORT_LIMITS = {
+  minItems: 3,
+  maxItems: 6,
+  text: 80,
+  detail: 40,
+  quote: 600,
+} as const;
+
+/** Un élément à ranger : un texte OU une image, et un détail facultatif montré à la révélation. */
+export interface SortItemInput {
+  /** Absent pour un nouvel élément. */
+  id?: string;
+  text: string | null;
+  image: string | null;
+  /** Ex. « 1895 » : affiché seulement à la révélation. */
+  detail: string | null;
+}
+
+export interface SortInput {
+  tagIds: string[];
+  prompt: string;
+  /** Dans le BON ordre. */
+  items: SortItemInput[];
+}
+
+export interface AdminSortItem extends SortItemInput {
+  id: string;
+  imageUrl: string | null;
+}
+
+export interface AdminSort {
+  id: string;
+  tagIds: string[];
+  prompt: string;
+  items: AdminSortItem[];
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface AdminSortList {
+  sorts: AdminSort[];
   tags: AdminTag[];
 }

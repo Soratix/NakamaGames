@@ -52,9 +52,6 @@ if ((await quiz.count()) === 0) {
   startupNotes.push(`quiz : base vide, ${imported} question(s) d'exemple importée(s)`);
   startupNotes.push(...seed.errors.map((e) => `quiz : ${e}`));
 }
-const seededCategories = await quiz.seedCategories();
-if (seededCategories > 0)
-  startupNotes.push(`quiz : ${seededCategories} catégorie(s) de fiches créée(s)`);
 await quiz.reload();
 
 const ctx: AppContext = {

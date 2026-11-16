@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import {
   QUESTION_LIMITS,
+  SORT_LIMITS,
   normalizeAnswer,
   type AdminCard,
   type AdminCategory,
@@ -204,12 +205,18 @@ function CardsAdmin() {
               key={card.id}
               className="flex flex-col overflow-hidden rounded-xl border border-zinc-800 bg-zinc-900"
             >
-              <img
-                src={card.imageUrl}
-                alt=""
-                loading="lazy"
-                className="h-40 w-full bg-zinc-950 object-contain"
-              />
+              {card.imageUrl ? (
+                <img
+                  src={card.imageUrl}
+                  alt=""
+                  loading="lazy"
+                  className="h-40 w-full bg-zinc-950 object-contain"
+                />
+              ) : (
+                <blockquote className="flex h-40 items-center overflow-hidden bg-zinc-950 px-4 text-sm text-zinc-300 italic">
+                  « {card.quote} »
+                </blockquote>
+              )}
               <div className="flex flex-1 flex-col gap-1.5 p-3">
                 <p className="font-medium">{summary(card, category)}</p>
                 <div className="flex flex-wrap gap-1.5 text-xs">
@@ -277,8 +284,9 @@ function CardEditor({
   const [categoryId, setCategoryId] = useState(card?.categoryId ?? defaults.categoryId);
   const [tagIds, setTagIds] = useState<string[]>(card?.tagIds ?? defaults.tagIds);
   const [image, setImage] = useState<{ image: string; url: string } | null>(
-    card ? { image: card.image, url: card.imageUrl } : null,
+    card?.image && card.imageUrl ? { image: card.image, url: card.imageUrl } : null,
   );
+  const [quote, setQuote] = useState(card?.quote ?? "");
   const [credit, setCredit] = useState(card?.credit ?? "");
   const [answers, setAnswers] = useState<Record<string, string[]>>(card?.answers ?? {});
   const [saving, setSaving] = useState(false);
@@ -286,14 +294,18 @@ function CardEditor({
 
   const category = categories.find((c) => c.id === categoryId);
   const filled = (category?.prompts ?? []).filter((p) => (answers[p.id]?.length ?? 0) > 0);
-  const valid = !!category && tagIds.length > 0 && !!image && filled.length > 0;
+  // Catégorie « texte » (citation, paroles) : un texte à la place de l'image.
+  const isText = category?.kind === "text";
+  const hasMedia = isText ? quote.trim().length > 0 : !!image;
+  const valid = !!category && tagIds.length > 0 && hasMedia && filled.length > 0;
 
   async function save(createAnother: boolean) {
-    if (!valid || saving || !image) return;
+    if (!valid || saving) return;
     const input: CardInput = {
       categoryId,
       tagIds,
-      image: image.image,
+      image: isText ? null : (image?.image ?? null),
+      quote: isText ? quote.trim() : null,
       credit: credit.trim() || null,
       answers,
     };
@@ -345,16 +357,33 @@ function CardEditor({
       </div>
 
       <div className="flex flex-col gap-1.5">
-        <span className="text-sm font-medium">
-          Tags <span className="font-normal text-zinc-500">(au moins un)</span>
-        </span>
+        <span className="text-sm font-medium">Tag</span>
         <TagPicker tags={tags} value={tagIds} onChange={setTagIds} onTagCreated={onTagCreated} />
       </div>
 
       <div className="flex flex-col gap-1.5">
-        <span className="text-sm font-medium">Image</span>
-        <ImageField image={image?.image ?? null} url={image?.url ?? null} onChange={setImage} />
-        {image && (
+        {isText ? (
+          <>
+            <label htmlFor="card-quote" className="text-sm font-medium">
+              Texte affiché (citation, paroles…)
+            </label>
+            <textarea
+              id="card-quote"
+              value={quote}
+              onChange={(e) => setQuote(e.target.value)}
+              maxLength={SORT_LIMITS.quote}
+              rows={3}
+              placeholder="ex. Je suis ton père."
+              className={`${input} resize-y italic`}
+            />
+          </>
+        ) : (
+          <>
+            <span className="text-sm font-medium">Image</span>
+            <ImageField image={image?.image ?? null} url={image?.url ?? null} onChange={setImage} />
+          </>
+        )}
+        {(image || isText) && (
           <input
             value={credit}
             onChange={(e) => setCredit(e.target.value)}
@@ -393,7 +422,13 @@ function CardEditor({
           {error}
         </p>
       )}
-      {!image && <p className="text-xs text-zinc-500">L'image est obligatoire pour une fiche.</p>}
+      {!hasMedia && (
+        <p className="text-xs text-zinc-500">
+          {isText
+            ? "Le texte est obligatoire pour cette catégorie."
+            : "L'image est obligatoire pour cette catégorie."}
+        </p>
+      )}
 
       <div className="flex flex-wrap gap-2">
         <button

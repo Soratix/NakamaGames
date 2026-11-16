@@ -13,8 +13,8 @@ identifiants séparés par des virgules), puis redémarrer le serveur.
 
 ## Créer une question
 
-- **Tags** : un ou plusieurs, choisis dans la liste (onglet **Tags**) ; « + nouveau tag »
-  en crée un sans quitter le formulaire. Au moins un tag est demandé.
+- **Tag** : un seul, choisi dans la liste (onglet **Tags**) ; « + nouveau tag » en crée un sans
+  quitter le formulaire.
 - **Question** : l'intitulé (500 caractères max).
 - **Image** (facultative) : cliquer, glisser-déposer ou coller (Ctrl+V). Elle est convertie en
   WebP (1280 px max, métadonnées retirées) et reçoit un nom aléatoire. Renseigner le **crédit**
@@ -57,11 +57,36 @@ génère automatiquement une question par question type renseignée. Exemple, ca
 - **Saisie en série** : « Enregistrer et en ajouter une autre » garde la catégorie et les tags.
 - Une réponse tapée sans appuyer sur Entrée est conservée en quittant le champ.
 
+### Fiches texte : citations et paroles
+
+Les catégories **Citation** et **Paroles de musique** montrent un **texte** (affiché en citation)
+à la place de l'image :
+
+- Citation : « Qui a dit cette citation ? » · « De quelle œuvre vient cette citation ? »
+- Paroles de musique : « De quelle chanson viennent ces paroles ? » · « Qui interprète cette chanson ? »
+
 ### Catégories (onglet « Catégories »)
 
-Créées au premier démarrage : Personnage, Lieu / monument, Affiche, Drapeau, Logo. On peut en
-ajouter (jusqu'à 6 questions types chacune), reformuler une question type (les réponses déjà
+Par défaut : Personnage, Lieu / monument, Affiche, Drapeau, Logo (fiches image), Citation et
+Paroles de musique (fiches texte). On peut en ajouter (image ou texte, jusqu'à 6 questions types
+chacune), reformuler une question type (les réponses déjà
 saisies sont conservées) ou supprimer une catégorie vide.
+
+## Questions de tri (onglet « Tri »)
+
+Une consigne (« Classe ces films du plus ancien au plus récent ») et **3 à 6 éléments**, chacun
+un **texte** et/ou une **image**, saisis **dans le bon ordre**. Un **détail** facultatif par
+élément (« 1977 ») n'apparaît qu'à la révélation.
+
+En partie :
+
+- les éléments sont mélangés (même ordre de départ pour tous) ; chacun les range par
+  glisser-déposer ou avec ▲▼ ;
+- **pas de validation** : l'ordre affiché à la fin du chrono est celui qui compte (pas de fin
+  anticipée) ;
+- **points** = 100 × éléments bien placés ÷ nombre d'éléments (ex. 2 sur 4 = 50), sans
+  rapidité ;
+- à la révélation : le bon ordre, les détails, et ✓ / ✗ sur chacun de tes emplacements.
 
 ## Comment les réponses sont comparées
 

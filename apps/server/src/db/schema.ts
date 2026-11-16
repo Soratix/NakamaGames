@@ -61,6 +61,8 @@ export const quizCategories = pgTable("quiz_categories", {
   name: text("name").notNull().unique(),
   /** Questions types : [{ id, text }] — l'id reste stable quand on reformule le texte. */
   prompts: jsonb("prompts").$type<Array<{ id: string; text: string }>>().notNull(),
+  /** Support des fiches : « image » (personnage, drapeau…) ou « text » (citation, paroles). */
+  kind: text("kind").$type<"image" | "text">().notNull().default("image"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
@@ -75,7 +77,10 @@ export const quizCards = pgTable(
       .references(() => quizCategories.id, { onDelete: "restrict" }),
     /** Identifiants des tags (quiz_tags.id). */
     tagIds: uuid("tag_ids").array().notNull().default([]),
-    image: text("image").notNull(),
+    /** Image (catégories « image ») — null pour une fiche texte. */
+    image: text("image"),
+    /** Texte affiché en citation (catégories « text » : citation, paroles). */
+    quote: text("quote"),
     credit: text("credit"),
     /** Réponses acceptées par question type : { [idPrompt]: ["Izuku Midoriya", "Deku"] }. */
     answers: jsonb("answers").$type<Record<string, string[]>>().notNull(),
@@ -85,7 +90,24 @@ export const quizCards = pgTable(
   (t) => [index("quiz_cards_category_idx").on(t.categoryId)],
 );
 
+// Questions de tri : des éléments (texte ou image) à remettre dans l'ordre. L'ordre enregistré
+// est le bon ; il est mélangé pendant la partie.
+export const quizSorts = pgTable("quiz_sorts", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  tagIds: uuid("tag_ids").array().notNull().default([]),
+  prompt: text("prompt").notNull(),
+  /** Éléments dans le BON ordre : [{ id, text, image, detail }]. */
+  items: jsonb("items")
+    .$type<
+      Array<{ id: string; text: string | null; image: string | null; detail: string | null }>
+    >()
+    .notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
 export type User = typeof users.$inferSelect;
+export type QuizSortRow = typeof quizSorts.$inferSelect;
 export type QuizTagRow = typeof quizTags.$inferSelect;
 export type QuizCategoryRow = typeof quizCategories.$inferSelect;
 export type QuizCardRow = typeof quizCards.$inferSelect;

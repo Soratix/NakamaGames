@@ -82,9 +82,7 @@ export function QuestionEditor({
       </h2>
 
       <div className={field}>
-        <span className={label}>
-          Tags <span className="font-normal text-zinc-500">(au moins un)</span>
-        </span>
+        <span className={label}>Tag</span>
         <TagPicker tags={tags} value={tagIds} onChange={setTagIds} onTagCreated={onTagCreated} />
       </div>
 
