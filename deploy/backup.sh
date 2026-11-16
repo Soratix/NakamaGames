@@ -83,11 +83,20 @@ BACKUP_RETENTION_DAYS=${BACKUP_RETENTION_DAYS:-7}
 
 # FTPS obligatoire avec certificat vérifié ; mot de passe passé par l'environnement (invisible
 # dans la liste des processus).
+# Les commandes passent par l'entrée standard ; « cmd:fail-exit » arrête lftp (code ≠ 0) à la
+# première commande en échec.
 ftp() {
-  LFTP_PASSWORD=$BACKUP_FTP_PASSWORD lftp --env-password -u "$BACKUP_FTP_USER" \
-    -e "set ftp:ssl-force true; set ftp:ssl-protect-data true; set ssl:verify-certificate true;
-        set net:timeout 30; set net:max-retries 3; set net:reconnect-interval-base 10;
-        $1; bye" "$BACKUP_FTP_HOST"
+  LFTP_PASSWORD=$BACKUP_FTP_PASSWORD lftp <<EOF
+set cmd:fail-exit true
+set ftp:ssl-force true
+set ftp:ssl-protect-data true
+set ssl:verify-certificate true
+set net:timeout 30
+set net:max-retries 3
+set net:reconnect-interval-base 10
+open --env-password -u "$BACKUP_FTP_USER" "$BACKUP_FTP_HOST"
+$1
+EOF
 }
 
 name="$PREFIX-$(date -u +%Y%m%d-%H%M%S).dump.age"
