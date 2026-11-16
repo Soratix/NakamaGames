@@ -1,4 +1,4 @@
-import { index, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
+import { index, jsonb, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
 
 // Données stockées au strict minimum : identifiant Discord, pseudo, avatar.
 // Pas d'email, pas de jeton Discord (il est révoqué juste après la connexion).
@@ -49,6 +49,41 @@ export const quizQuestions = pgTable(
   (t) => [index("quiz_questions_theme_idx").on(t.theme)],
 );
 
+// Catégories de fiches : chacune définit ses questions types
+// (ex. Personnage → « Comment s'appelle ce personnage ? », « De quelle œuvre vient-il ? »).
+export const quizCategories = pgTable("quiz_categories", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  name: text("name").notNull().unique(),
+  /** Questions types : [{ id, text }] — l'id reste stable quand on reformule le texte. */
+  prompts: jsonb("prompts").$type<Array<{ id: string; text: string }>>().notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+// Fiches : une image + les réponses de chaque question type de sa catégorie.
+// Chaque fiche génère automatiquement une question par question type renseignée.
+export const quizCards = pgTable(
+  "quiz_cards",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    categoryId: uuid("category_id")
+      .notNull()
+      .references(() => quizCategories.id, { onDelete: "restrict" }),
+    theme: text("theme").notNull(),
+    image: text("image").notNull(),
+    credit: text("credit"),
+    /** Réponses acceptées par question type : { [idPrompt]: ["Izuku Midoriya", "Deku"] }. */
+    answers: jsonb("answers").$type<Record<string, string[]>>().notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    index("quiz_cards_category_idx").on(t.categoryId),
+    index("quiz_cards_theme_idx").on(t.theme),
+  ],
+);
+
 export type User = typeof users.$inferSelect;
+export type QuizCategoryRow = typeof quizCategories.$inferSelect;
+export type QuizCardRow = typeof quizCards.$inferSelect;
 export type Session = typeof sessions.$inferSelect;
 export type QuizQuestionRow = typeof quizQuestions.$inferSelect;

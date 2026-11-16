@@ -1,4 +1,9 @@
 import type {
+  AdminCard,
+  AdminCardList,
+  AdminCategory,
+  CardInput,
+  CategoryInput,
   AdminQuestion,
   AdminQuestionList,
   ImageUploadResult,
@@ -64,6 +69,20 @@ export const adminApi = {
     call<ImageUploadResult>("POST", "/api/admin/quiz/images", fileForm(file)),
   importFile: (file: File) => call<ImportResult>("POST", "/api/admin/quiz/import", fileForm(file)),
   exportUrl: "/api/admin/quiz/export",
+
+  categories: () => call<{ categories: AdminCategory[] }>("GET", "/api/admin/quiz/categories"),
+  saveCategory: (id: string | null, c: CategoryInput) =>
+    id
+      ? call<AdminCategory>("PUT", `/api/admin/quiz/categories/${id}`, c)
+      : call<AdminCategory>("POST", "/api/admin/quiz/categories", c),
+  removeCategory: (id: string) => call<void>("DELETE", `/api/admin/quiz/categories/${id}`),
+
+  cards: () => call<AdminCardList>("GET", "/api/admin/quiz/cards"),
+  saveCard: (id: string | null, c: CardInput) =>
+    id
+      ? call<AdminCard>("PUT", `/api/admin/quiz/cards/${id}`, c)
+      : call<AdminCard>("POST", "/api/admin/quiz/cards", c),
+  removeCard: (id: string) => call<void>("DELETE", `/api/admin/quiz/cards/${id}`),
 };
 
 /** Lien de connexion : navigation complète vers le serveur, qui redirige vers Discord. */

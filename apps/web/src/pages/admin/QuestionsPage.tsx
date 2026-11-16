@@ -1,17 +1,17 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { normalizeAnswer, type AdminQuestion, type ImportResult } from "@nakamagames/shared";
 import { adminApi } from "../../api";
-import { useAuth } from "../../auth/useAuth";
-import { NotFoundPage } from "../NotFoundPage";
+import { AdminOnly } from "./AdminTabs";
 import { QuestionEditor } from "./QuestionEditor";
 
 type Editing = { kind: "new"; key: number } | { kind: "edit"; question: AdminQuestion } | null;
 
 export function QuestionsPage() {
-  const { user, isAdmin } = useAuth();
-  if (user === undefined) return null;
-  if (!isAdmin) return <NotFoundPage />;
-  return <QuestionsAdmin />;
+  return (
+    <AdminOnly>
+      <QuestionsAdmin />
+    </AdminOnly>
+  );
 }
 
 function QuestionsAdmin() {

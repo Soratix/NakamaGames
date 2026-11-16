@@ -15,6 +15,7 @@ import { parseQuestionFile, validateQuestion } from "../games/quiz/bank";
 import type { QuestionData } from "../games/quiz/service";
 import { IMAGE_MAX_INPUT_BYTES, ImageError, processImage, randomImagePath } from "../media/images";
 import { LocalMediaStore, assertSafePath } from "../media/store";
+import { cardRoutes } from "./cards-routes";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -77,6 +78,8 @@ export async function adminRoutes(app: FastifyInstance, ctx: AppContext) {
       if (!request.user) return reply.code(401).send({ error: "non connecté" });
       if (!isAdmin(ctx, request)) return reply.code(403).send({ error: "réservé aux admins" });
     });
+
+    await cardRoutes(admin, ctx);
 
     admin.get("/api/admin/quiz/questions", async (): Promise<AdminQuestionList> => quiz.list());
 

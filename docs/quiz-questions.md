@@ -25,6 +25,30 @@ identifiants séparés par des virgules), puis redémarrer le serveur.
 
 Les modifications sont prises en compte immédiatement pour les parties suivantes.
 
+## Fiches (onglet « Fiches »)
+
+Une **fiche** = une image + les réponses aux questions types de sa **catégorie**. Chaque fiche
+génère automatiquement une question par question type renseignée. Exemple, catégorie
+**Personnage** :
+
+| Question type                         | Réponses                                     |
+| ------------------------------------- | -------------------------------------------- |
+| Comment s'appelle ce personnage ?     | Izuku Midoriya, Deku                         |
+| De quelle œuvre vient ce personnage ? | My Hero Academia, MHA, Boku no Hero Academia |
+
+- Une fiche ne sert qu'**une fois par partie** (sinon la 2e question sur la même image serait
+  évidente) ; le nombre de questions affiché dans les réglages en tient compte.
+- À la révélation, toute la fiche s'affiche : « Izuku Midoriya — My Hero Academia ».
+- Une question type laissée vide ne génère simplement pas de question.
+- **Saisie en série** : « Enregistrer et en ajouter une autre » garde la catégorie et le thème.
+- Une réponse tapée sans appuyer sur Entrée est conservée en quittant le champ.
+
+### Catégories (onglet « Catégories »)
+
+Créées au premier démarrage : Personnage, Lieu / monument, Affiche, Drapeau, Logo. On peut en
+ajouter (jusqu'à 6 questions types chacune), reformuler une question type (les réponses déjà
+saisies sont conservées) ou supprimer une catégorie vide.
+
 ## Comment les réponses sont comparées
 
 Le joueur tape librement ; sa réponse est acceptée si elle correspond à l'une des réponses

@@ -195,7 +195,7 @@ export class QuizGame implements GameInstance {
             theme: q.themeName,
           }
         : null,
-      answer: showAnswer ? q.answers[0]! : null,
+      answer: showAnswer ? (q.reveal ?? q.answers[0]!) : null,
       scores: this.host
         .players()
         .map((p) => ({

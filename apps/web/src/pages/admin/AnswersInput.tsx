@@ -1,4 +1,4 @@
-import { useState, type KeyboardEvent } from "react";
+import { useId, useState, type KeyboardEvent } from "react";
 import { QUESTION_LIMITS, isCorrectAnswer, normalizeAnswer } from "@nakamagames/shared";
 
 /**
@@ -8,13 +8,19 @@ import { QUESTION_LIMITS, isCorrectAnswer, normalizeAnswer } from "@nakamagames/
 export function AnswersInput({
   answers,
   onChange,
+  compact = false,
+  inputId,
 }: {
   answers: string[];
   onChange: (answers: string[]) => void;
+  /** Masque le texte d'aide (formulaires à plusieurs listes de réponses). */
+  compact?: boolean;
+  inputId?: string;
 }) {
   const [draft, setDraft] = useState("");
   const [warning, setWarning] = useState<string | null>(null);
   const [test, setTest] = useState("");
+  const testId = useId();
 
   function add() {
     const value = draft.replace(/\s+/g, " ").trim();
@@ -92,6 +98,9 @@ export function AnswersInput({
             setWarning(null);
           }}
           onKeyDown={onKeyDown}
+          // Une réponse tapée mais non validée par Entrée n'est pas perdue en quittant le champ.
+          onBlur={() => draft.trim() && add()}
+          id={inputId}
           maxLength={QUESTION_LIMITS.answer}
           placeholder={answers.length ? "Autre réponse acceptée…" : "Bonne réponse…"}
           aria-label="Ajouter une réponse acceptée"
@@ -106,18 +115,20 @@ export function AnswersInput({
         </button>
       </div>
       {warning && <p className="text-xs text-amber-300">{warning}</p>}
-      <p className="text-xs text-zinc-500">
-        ★ = réponse affichée à la révélation. Pas besoin d'ajouter les variantes d'accents, de
-        majuscules ou d'article (« la », « les »…), ni les petites fautes de frappe : elles sont
-        déjà tolérées. Ajoute plutôt les surnoms, sigles et titres alternatifs.
-      </p>
+      {!compact && (
+        <p className="text-xs text-zinc-500">
+          ★ = réponse affichée à la révélation. Pas besoin d'ajouter les variantes d'accents, de
+          majuscules ou d'article (« la », « les »…), ni les petites fautes de frappe : elles sont
+          déjà tolérées. Ajoute plutôt les surnoms, sigles et titres alternatifs.
+        </p>
+      )}
 
       <div className="mt-1 flex flex-wrap items-center gap-2 rounded-lg bg-zinc-950/60 p-2">
-        <label htmlFor="answer-test" className="text-xs text-zinc-400">
+        <label htmlFor={`${testId}`} className="text-xs text-zinc-400">
           Tester une réponse :
         </label>
         <input
-          id="answer-test"
+          id={testId}
           value={test}
           onChange={(e) => setTest(e.target.value)}
           placeholder="ce qu'un joueur taperait…"

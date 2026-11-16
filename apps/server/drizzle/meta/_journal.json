@@ -15,6 +15,13 @@
       "when": 1794820775918,
       "tag": "0001_quiz_questions",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1794822306882,
+      "tag": "0002_quiz_cards",
+      "breakpoints": true
     }
   ]
 }

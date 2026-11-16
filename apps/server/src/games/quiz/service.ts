@@ -1,9 +1,25 @@
-import { asc, eq } from "drizzle-orm";
-import type { AdminQuestion, AdminQuestionList } from "@nakamagames/shared";
+import { asc, count, desc, eq } from "drizzle-orm";
+import type {
+  AdminCard,
+  AdminCardList,
+  AdminCategory,
+  AdminQuestion,
+  AdminQuestionList,
+  CardInput,
+  CategoryPrompt,
+} from "@nakamagames/shared";
 import type { Database } from "../../db/client";
-import { quizQuestions, type QuizQuestionRow } from "../../db/schema";
+import {
+  quizCards,
+  quizCategories,
+  quizQuestions,
+  type QuizCardRow,
+  type QuizCategoryRow,
+  type QuizQuestionRow,
+} from "../../db/schema";
 import type { MediaStore } from "../../media/store";
 import { slugify, type QuestionBank, type QuizQuestion } from "./bank";
+import { DEFAULT_CATEGORIES, cardToQuestions } from "./cards";
 
 /** Question validée (sans identifiant), prête à être enregistrée. */
 export type QuestionData = Omit<QuizQuestion, "id" | "themeId"> & { themeId?: string };
@@ -45,10 +61,145 @@ export class QuizService {
     return path ? `${this.media.publicBase}/${path}` : null;
   }
 
+  /** Recharge la banque : questions rédigées + questions générées depuis les fiches. */
   async reload(): Promise<number> {
-    const rows = await this.db.select().from(quizQuestions);
-    this.bank.replaceAll(rows.map(toBankQuestion));
-    return rows.length;
+    const [rows, categories, cards] = await Promise.all([
+      this.db.select().from(quizQuestions),
+      this.db.select().from(quizCategories),
+      this.db.select().from(quizCards),
+    ]);
+    const byId = new Map(categories.map((c) => [c.id, c]));
+    const generated = cards.flatMap((card) => {
+      const category = byId.get(card.categoryId);
+      return category ? cardToQuestions(card, category) : [];
+    });
+    this.bank.replaceAll([...rows.map(toBankQuestion), ...generated]);
+    return rows.length + generated.length;
+  }
+
+  /** Thèmes utilisés par les questions et les fiches (suggestions des formulaires). */
+  private async allThemes(): Promise<string[]> {
+    const [q, c] = await Promise.all([
+      this.db.selectDistinct({ theme: quizQuestions.theme }).from(quizQuestions),
+      this.db.selectDistinct({ theme: quizCards.theme }).from(quizCards),
+    ]);
+    return [...new Set([...q, ...c].map((r) => r.theme))].sort((a, b) => a.localeCompare(b, "fr"));
+  }
+
+  // --- Catégories de fiches ---
+
+  /** Crée les catégories par défaut si aucune n'existe (premier démarrage). */
+  async seedCategories(): Promise<number> {
+    const existing = await this.db.select({ id: quizCategories.id }).from(quizCategories);
+    if (existing.length > 0) return 0;
+    await this.db.insert(quizCategories).values(DEFAULT_CATEGORIES);
+    return DEFAULT_CATEGORIES.length;
+  }
+
+  async listCategories(): Promise<AdminCategory[]> {
+    const [categories, counts] = await Promise.all([
+      this.db.select().from(quizCategories).orderBy(asc(quizCategories.createdAt)),
+      this.db
+        .select({ categoryId: quizCards.categoryId, n: count() })
+        .from(quizCards)
+        .groupBy(quizCards.categoryId),
+    ]);
+    const byCategory = new Map(counts.map((c) => [c.categoryId, c.n]));
+    return categories.map((c) => ({
+      id: c.id,
+      name: c.name,
+      prompts: c.prompts,
+      cardCount: byCategory.get(c.id) ?? 0,
+    }));
+  }
+
+  async getCategory(id: string): Promise<QuizCategoryRow | undefined> {
+    const [row] = await this.db.select().from(quizCategories).where(eq(quizCategories.id, id));
+    return row;
+  }
+
+  /** Renvoie null si le nom est déjà pris. */
+  async saveCategory(
+    id: string | null,
+    data: { name: string; prompts: CategoryPrompt[] },
+  ): Promise<QuizCategoryRow | null | undefined> {
+    const [taken] = await this.db
+      .select({ id: quizCategories.id })
+      .from(quizCategories)
+      .where(eq(quizCategories.name, data.name));
+    if (taken && taken.id !== id) return null;
+    const [row] = id
+      ? await this.db.update(quizCategories).set(data).where(eq(quizCategories.id, id)).returning()
+      : await this.db.insert(quizCategories).values(data).returning();
+    await this.reload();
+    return row;
+  }
+
+  /** Suppression refusée (false) tant que la catégorie contient des fiches. */
+  async removeCategory(id: string): Promise<"ok" | "not_found" | "not_empty"> {
+    const [used] = await this.db
+      .select({ n: count() })
+      .from(quizCards)
+      .where(eq(quizCards.categoryId, id));
+    if ((used?.n ?? 0) > 0) return "not_empty";
+    const deleted = await this.db
+      .delete(quizCategories)
+      .where(eq(quizCategories.id, id))
+      .returning({ id: quizCategories.id });
+    return deleted.length > 0 ? "ok" : "not_found";
+  }
+
+  // --- Fiches ---
+
+  async listCards(): Promise<AdminCardList> {
+    const [cards, categories, themes] = await Promise.all([
+      this.db.select().from(quizCards).orderBy(desc(quizCards.createdAt)),
+      this.listCategories(),
+      this.allThemes(),
+    ]);
+    return { cards: cards.map((c) => this.toAdminCard(c)), categories, themes };
+  }
+
+  async saveCard(id: string | null, data: CardInput): Promise<AdminCard | null> {
+    let previousImage: string | null = null;
+    let row: QuizCardRow | undefined;
+    if (id) {
+      const [before] = await this.db.select().from(quizCards).where(eq(quizCards.id, id));
+      if (!before) return null;
+      previousImage = before.image !== data.image ? before.image : null;
+      [row] = await this.db
+        .update(quizCards)
+        .set({ ...data, updatedAt: new Date() })
+        .where(eq(quizCards.id, id))
+        .returning();
+    } else {
+      [row] = await this.db.insert(quizCards).values(data).returning();
+    }
+    await this.reload();
+    await this.removeImage(previousImage);
+    return this.toAdminCard(row!);
+  }
+
+  async removeCard(id: string): Promise<boolean> {
+    const [row] = await this.db.delete(quizCards).where(eq(quizCards.id, id)).returning();
+    if (!row) return false;
+    await this.reload();
+    await this.removeImage(row.image);
+    return true;
+  }
+
+  private toAdminCard(row: QuizCardRow): AdminCard {
+    return {
+      id: row.id,
+      categoryId: row.categoryId,
+      theme: row.theme,
+      image: row.image,
+      imageUrl: this.imageUrl(row.image)!,
+      credit: row.credit,
+      answers: row.answers,
+      createdAt: row.createdAt.toISOString(),
+      updatedAt: row.updatedAt.toISOString(),
+    };
   }
 
   async list(): Promise<AdminQuestionList> {
@@ -56,7 +207,7 @@ export class QuizService {
       .select()
       .from(quizQuestions)
       .orderBy(asc(quizQuestions.theme), asc(quizQuestions.createdAt));
-    const themes = [...new Set(rows.map((r) => r.theme))].sort((a, b) => a.localeCompare(b, "fr"));
+    const themes = await this.allThemes();
     return { questions: rows.map((r) => this.toAdmin(r)), themes };
   }
 

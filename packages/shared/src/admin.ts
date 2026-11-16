@@ -45,3 +45,52 @@ export interface ImportResult {
   imported: number;
   errors: string[];
 }
+
+// --- Fiches (image + réponses → questions générées automatiquement) ---
+
+export const CARD_LIMITS = {
+  categoryName: 40,
+  prompts: 6,
+} as const;
+
+/** Une question type d'une catégorie (ex. « Comment s'appelle ce personnage ? »). */
+export interface CategoryPrompt {
+  /** Identifiant stable : les réponses des fiches y sont rattachées. */
+  id: string;
+  text: string;
+}
+
+export interface CategoryInput {
+  name: string;
+  /** Sans id = nouvelle question type. */
+  prompts: Array<{ id?: string; text: string }>;
+}
+
+export interface AdminCategory {
+  id: string;
+  name: string;
+  prompts: CategoryPrompt[];
+  cardCount: number;
+}
+
+export interface CardInput {
+  categoryId: string;
+  theme: string;
+  image: string;
+  credit: string | null;
+  /** Réponses acceptées par question type (clé = id du prompt). */
+  answers: Record<string, string[]>;
+}
+
+export interface AdminCard extends CardInput {
+  id: string;
+  imageUrl: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface AdminCardList {
+  cards: AdminCard[];
+  categories: AdminCategory[];
+  themes: string[];
+}

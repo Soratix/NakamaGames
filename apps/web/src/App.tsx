@@ -8,6 +8,8 @@ import { PrivacyPage } from "./pages/PrivacyPage";
 import { NotFoundPage } from "./pages/NotFoundPage";
 import { RoomPage } from "./pages/room/RoomPage";
 import { QuestionsPage } from "./pages/admin/QuestionsPage";
+import { CardsPage } from "./pages/admin/CardsPage";
+import { CategoriesPage } from "./pages/admin/CategoriesPage";
 
 export function App() {
   return (
@@ -20,6 +22,8 @@ export function App() {
             <Route path="salon/:code" element={<RoomPage />} />
             <Route path="compte" element={<AccountPage />} />
             <Route path="admin/questions" element={<QuestionsPage />} />
+            <Route path="admin/fiches" element={<CardsPage />} />
+            <Route path="admin/categories" element={<CategoriesPage />} />
             <Route path="confidentialite" element={<PrivacyPage />} />
             <Route path="*" element={<NotFoundPage />} />
           </Route>

@@ -17,6 +17,13 @@ export interface QuizQuestion {
   /** Chemin relatif sur le serveur de médias, ex. « quiz/3Hq9…Xw.webp ». */
   image: string | null;
   credit: string | null;
+  /**
+   * Questions générées depuis une même fiche : identifiant commun. Une partie ne tire
+   * qu'une question par groupe (sinon la 2e question sur la même image serait triviale).
+   */
+  group?: string;
+  /** Texte affiché à la révélation (fiche complète, ex. « Izuku Midoriya — My Hero Academia »). */
+  reveal?: string;
 }
 
 export interface LoadReport {
@@ -233,11 +240,20 @@ export class QuestionBank {
     return this.byId.get(id);
   }
 
+  /**
+   * Thèmes et nombre de questions jouables dans une partie : une fiche ne compte qu'une
+   * fois (une seule de ses questions peut sortir par partie).
+   */
   themes(): QuizTheme[] {
     const map = new Map<string, QuizTheme>();
+    const counted = new Set<string>();
     for (const q of this.byId.values()) {
       const t = map.get(q.themeId) ?? { id: q.themeId, name: q.themeName, count: 0 };
-      t.count++;
+      const key = `${q.themeId}|${q.group ?? q.id}`;
+      if (!counted.has(key)) {
+        counted.add(key);
+        t.count++;
+      }
       map.set(q.themeId, t);
     }
     return [...map.values()].sort((a, b) => a.name.localeCompare(b.name, "fr"));
@@ -257,7 +273,18 @@ export class QuestionBank {
     );
     const fresh = shuffle(pool.filter((q) => !alreadyPlayed.has(q.id)));
     const seen = shuffle(pool.filter((q) => alreadyPlayed.has(q.id)));
-    return [...fresh, ...seen].slice(0, count);
+    // Une seule question par fiche dans une même partie.
+    const groups = new Set<string>();
+    const picked: QuizQuestion[] = [];
+    for (const q of [...fresh, ...seen]) {
+      if (picked.length >= count) break;
+      if (q.group) {
+        if (groups.has(q.group)) continue;
+        groups.add(q.group);
+      }
+      picked.push(q);
+    }
+    return picked;
   }
 
   /** Charge tous les fichiers .csv et .json d'un dossier (les erreurs sont rapportées, pas levées). */
