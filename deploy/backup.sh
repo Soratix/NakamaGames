@@ -14,6 +14,7 @@
 #   BACKUP_FTP_HOST         ex. ftp.clusterXXX.hosting.ovh.net
 #   BACKUP_FTP_USER / BACKUP_FTP_PASSWORD
 #   BACKUP_FTP_DIR          dossier distant (défaut : backups)
+#   BACKUP_FTP_SECURE       true (FTPS exigé, défaut) ou false (FTP en clair : OVH Perso)
 #   BACKUP_RETENTION_DAYS   défaut : 7
 #   BACKUP_DISCORD_WEBHOOK  facultatif
 set -Eeuo pipefail
@@ -80,17 +81,22 @@ set +a
 : "${BACKUP_FTP_PASSWORD:?manquant dans .env}"
 BACKUP_FTP_DIR=${BACKUP_FTP_DIR:-backups}
 BACKUP_RETENTION_DAYS=${BACKUP_RETENTION_DAYS:-7}
+# OVH Perso ne propose pas FTPS : le mot de passe FTP circule alors en clair (les sauvegardes,
+# elles, restent chiffrées par age).
+if [[ ${BACKUP_FTP_SECURE:-true} == false ]]; then
+  ftp_tls="set ftp:ssl-allow false"
+else
+  ftp_tls="set ftp:ssl-force true; set ftp:ssl-protect-data true; set ssl:verify-certificate true"
+fi
 
-# FTPS obligatoire avec certificat vérifié ; mot de passe passé par l'environnement (invisible
-# dans la liste des processus).
+# FTPS avec certificat vérifié (sauf BACKUP_FTP_SECURE=false) ; mot de passe passé par
+# l'environnement (invisible dans la liste des processus).
 # Les commandes passent par l'entrée standard ; « cmd:fail-exit » arrête lftp (code ≠ 0) à la
 # première commande en échec.
 ftp() {
   LFTP_PASSWORD=$BACKUP_FTP_PASSWORD lftp <<EOF
 set cmd:fail-exit true
-set ftp:ssl-force true
-set ftp:ssl-protect-data true
-set ssl:verify-certificate true
+$ftp_tls
 set net:timeout 30
 set net:max-retries 3
 set net:reconnect-interval-base 10

@@ -4,14 +4,17 @@
 
 ```text
 VPS, chaque nuit à 4 h 15 (cron de soratix) : /opt/nakamagames/backup.sh
-  pg_dump -Fc ──► age (clé PUBLIQUE) ──► FTPS ──► OVH Perso : backups/nakamagames-AAAAMMJJ-HHMMSS.dump.age
+  pg_dump -Fc ──► age (clé PUBLIQUE) ──► FTP ──► OVH Perso : backups/nakamagames-AAAAMMJJ-HHMMSS.dump.age
 ```
 
 - **Chiffrement** avec [age](https://age-encryption.org) : le VPS ne connaît que la clé publique.
   Une sauvegarde volée (sur le VPS ou chez OVH) est illisible sans la clé privée, gardée sur le PC.
 - **Rien en clair sur le disque** : le dump passe directement de `pg_dump` à `age` par un tube.
-- **FTPS obligatoire** avec certificat vérifié ; le mot de passe FTP n'apparaît jamais dans la liste
-  des processus.
+- **Transport** : OVH Perso **ne propose pas FTPS** (`AUTH TLS` refusé) ni SFTP (offre Pro).
+  En production `BACKUP_FTP_SECURE=false` : FTP en clair avec le compte FTP principal (choix
+  assumé : les sauvegardes sont chiffrées par age, seul le mot de passe FTP circule en clair).
+  Avec `true` (défaut), FTPS est exigé avec certificat vérifié. Le mot de passe n'apparaît jamais
+  dans la liste des processus.
 - **Rotation** : on garde les **7 derniers jours** (`BACKUP_RETENTION_DAYS`). Les anciennes ne sont
   supprimées qu'après l'envoi réussi de la nouvelle.
 - **Échec** : message sur un webhook Discord (`BACKUP_DISCORD_WEBHOOK`) et détail dans
