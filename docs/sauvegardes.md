@@ -3,7 +3,7 @@
 ## Principe
 
 ```text
-VPS, chaque nuit à 4 h 15 (cron de soratix) : /opt/nakamagames/backup.sh
+VPS, chaque nuit vers 4 h 15 (heure de Paris), cron de soratix : /opt/nakamagames/backup.sh
   pg_dump -Fc ──► age (clé PUBLIQUE) ──► FTP ──► OVH Perso : backups/nakamagames-AAAAMMJJ-HHMMSS.dump.age
 ```
 
@@ -60,10 +60,11 @@ Premier essai à la main, puis vérifier le fichier sur OVH :
 /opt/nakamagames/backup.sh
 ```
 
-Programmer la sauvegarde quotidienne (`crontab -e` de soratix, pas de sudo) :
+Programmer la sauvegarde quotidienne (`crontab -e` de soratix, pas de sudo). Le VPS est à
+l'heure **UTC+8** : 11 h 15 au VPS = 4 h 15 à Paris en hiver, 5 h 15 en été.
 
 ```cron
-15 4 * * * /opt/nakamagames/backup.sh >/dev/null 2>&1
+15 11 * * * /opt/nakamagames/backup.sh >/dev/null 2>&1
 ```
 
 ## Restaurer
