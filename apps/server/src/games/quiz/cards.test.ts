@@ -16,7 +16,7 @@ const personnage: QuizCategoryRow = {
 const card = (id: string, answers: Record<string, string[]>): QuizCardRow => ({
   id,
   categoryId: personnage.id,
-  theme: "Manga",
+  tagIds: ["manga"],
   image: "quiz/abcdefgh1234.webp",
   credit: null,
   answers,
@@ -39,7 +39,7 @@ describe("fiches", () => {
     ]);
     expect(qs[1]).toMatchObject({
       answers: ["My Hero Academia", "MHA"],
-      themeId: "manga",
+      tags: ["manga"],
       image: "quiz/abcdefgh1234.webp",
       group: "deku",
       reveal: "Izuku Midoriya — My Hero Academia",
@@ -56,12 +56,15 @@ describe("fiches", () => {
     const cards = ["a", "b", "c"].map((id) =>
       card(id, { nom: [`Nom ${id}`], oeuvre: [`Œuvre ${id}`] }),
     );
-    const bank = new QuestionBank(cards.flatMap((c) => cardToQuestions(c, personnage)));
+    const bank = new QuestionBank(
+      cards.flatMap((c) => cardToQuestions(c, personnage)),
+      [{ id: "manga", name: "Manga" }],
+    );
     expect(bank.size).toBe(6);
     // Dans les réglages : 3 questions jouables (une par fiche), pas 6.
-    expect(bank.themes()).toEqual([{ id: "manga", name: "Manga", count: 3 }]);
+    expect(bank.tags()).toEqual([{ id: "manga", name: "Manga", count: 3 }]);
     for (let i = 0; i < 20; i++) {
-      const picked = bank.pick([], 10, new Set());
+      const picked = bank.pick({ includeTags: [], excludeTags: [] }, 10, new Set());
       expect(picked).toHaveLength(3);
       expect(new Set(picked.map((q) => q.group)).size).toBe(3);
     }
@@ -77,22 +80,33 @@ describe("fiches", () => {
   it("valide une fiche : image obligatoire, au moins une réponse, questions types connues", () => {
     const base = {
       categoryId: personnage.id,
-      theme: "Manga",
+      tagIds: [
+        "11111111-1111-4111-8111-111111111111",
+        "22222222-2222-4222-8222-222222222222",
+        "11111111-1111-4111-8111-111111111111",
+      ],
       image: "quiz/abcdefgh1234.webp",
       credit: "",
       answers: { nom: ["Goku"], inconnu: ["x"] },
     };
-    const ok = validateCard(base, personnage);
+    // Tags : dédoublonnés, et seuls les tags existants sont gardés.
+    const known = (id: string) => id === "11111111-1111-4111-8111-111111111111";
+    const ok = validateCard(base, personnage, known);
     expect(ok).toEqual({
       ok: true,
-      value: { ...base, credit: null, answers: { nom: ["Goku"] } },
+      value: {
+        ...base,
+        tagIds: ["11111111-1111-4111-8111-111111111111"],
+        credit: null,
+        answers: { nom: ["Goku"] },
+      },
     });
-    expect(validateCard({ ...base, image: "" }, personnage)).toMatchObject({ ok: false });
-    expect(validateCard({ ...base, answers: { nom: [] } }, personnage)).toMatchObject({
+    expect(validateCard({ ...base, image: "" }, personnage, known)).toMatchObject({ ok: false });
+    expect(validateCard({ ...base, answers: { nom: [] } }, personnage, known)).toMatchObject({
       ok: false,
       reason: expect.stringMatching(/au moins une/),
     });
-    expect(validateCard(base, undefined)).toMatchObject({
+    expect(validateCard(base, undefined, known)).toMatchObject({
       ok: false,
       reason: "catégorie inconnue",
     });

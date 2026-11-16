@@ -1,6 +1,6 @@
 import path from "node:path";
 import { dbConnection, loadConfig } from "./config";
-import { QuestionBank } from "./games/quiz/bank";
+import { QuestionBank, parseQuestionDir } from "./games/quiz/bank";
 import { createQuizModule } from "./games/quiz/module";
 import { QuizService } from "./games/quiz/service";
 import { FtpMediaStore, LocalMediaStore } from "./media/store";
@@ -47,12 +47,10 @@ const quizBank = new QuestionBank();
 const quiz = new QuizService(database.db, quizBank, media);
 const startupNotes: string[] = [];
 if ((await quiz.count()) === 0) {
-  const { bank: seed, report } = await QuestionBank.load(path.resolve("content/quiz"));
-  const { imported } = await quiz.importMany(
-    seed.pick([], seed.size, new Set()).map(({ id: _id, themeId: _t, ...q }) => q),
-  );
+  const seed = await parseQuestionDir(path.resolve("content/quiz"));
+  const { imported } = await quiz.importMany(seed.questions);
   startupNotes.push(`quiz : base vide, ${imported} question(s) d'exemple importée(s)`);
-  startupNotes.push(...report.errors.map((e) => `quiz : ${e}`));
+  startupNotes.push(...seed.errors.map((e) => `quiz : ${e}`));
 }
 const seededCategories = await quiz.seedCategories();
 if (seededCategories > 0)
@@ -79,7 +77,7 @@ const ctx: AppContext = {
 const app = await buildApp(ctx);
 for (const note of startupNotes) app.log.info(note);
 app.log.info(
-  `quiz : ${quizBank.size} question(s), ${quizBank.themes().length} thème(s) ; images : ${media.kind === "ftp" ? `FTP → ${media.publicBase}` : `locales (${config.MEDIA_LOCAL_DIR})`} ; ${config.ADMIN_DISCORD_IDS.length} admin(s)`,
+  `quiz : ${quizBank.size} question(s), ${quizBank.tags().length} tag(s) utilisé(s) ; images : ${media.kind === "ftp" ? `FTP → ${media.publicBase}` : `locales (${config.MEDIA_LOCAL_DIR})`} ; ${config.ADMIN_DISCORD_IDS.length} admin(s)`,
 );
 const io = createRealtime(app, ctx);
 

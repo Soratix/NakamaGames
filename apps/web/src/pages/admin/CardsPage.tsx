@@ -4,12 +4,14 @@ import {
   normalizeAnswer,
   type AdminCard,
   type AdminCategory,
+  type AdminTag,
   type CardInput,
 } from "@nakamagames/shared";
 import { adminApi } from "../../api";
 import { AdminOnly } from "./AdminTabs";
 import { AnswersInput } from "./AnswersInput";
 import { ImageField } from "./ImageField";
+import { TagBadges, TagPicker } from "./TagPicker";
 
 export function CardsPage() {
   return (
@@ -32,21 +34,21 @@ function summary(card: AdminCard, category: AdminCategory | undefined): string {
 function CardsAdmin() {
   const [cards, setCards] = useState<AdminCard[] | null>(null);
   const [categories, setCategories] = useState<AdminCategory[]>([]);
-  const [themes, setThemes] = useState<string[]>([]);
+  const [tags, setTags] = useState<AdminTag[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [editing, setEditing] = useState<Editing>(null);
   const [search, setSearch] = useState("");
   const [categoryFilter, setCategoryFilter] = useState("");
-  const [themeFilter, setThemeFilter] = useState("");
+  const [tagFilter, setTagFilter] = useState("");
   const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
   /** Dernière catégorie / thème utilisés : repris pour la fiche suivante (saisie en série). */
-  const [last, setLast] = useState<{ categoryId: string; theme: string } | null>(null);
+  const [last, setLast] = useState<{ categoryId: string; tagIds: string[] } | null>(null);
   const editorRef = useRef<HTMLDivElement>(null);
 
   const apply = (data: Awaited<ReturnType<typeof adminApi.cards>>) => {
     setCards(data.cards);
     setCategories(data.categories);
-    setThemes(data.themes);
+    setTags(data.tags);
   };
 
   async function reload() {
@@ -79,13 +81,15 @@ function CardsAdmin() {
     return (cards ?? []).filter(
       (c) =>
         (!categoryFilter || c.categoryId === categoryFilter) &&
-        (!themeFilter || c.theme === themeFilter) &&
+        (!tagFilter || c.tagIds.includes(tagFilter)) &&
         (!q ||
           Object.values(c.answers).some((list) =>
             list.some((a) => normalizeAnswer(a).includes(q)),
           )),
     );
-  }, [cards, search, categoryFilter, themeFilter]);
+  }, [cards, search, categoryFilter, tagFilter]);
+
+  const tagNames = useMemo(() => new Map(tags.map((t) => [t.id, t.name])), [tags]);
 
   const questionCount = (cards ?? []).reduce((n, c) => n + Object.keys(c.answers).length, 0);
 
@@ -132,13 +136,17 @@ function CardsAdmin() {
             key={editing.kind === "new" ? `new-${editing.key}` : editing.card.id}
             card={editing.kind === "edit" ? editing.card : null}
             categories={categories}
-            themes={themes}
+            tags={tags}
+            onTagCreated={(tag) => setTags((list) => [...list, tag])}
             defaults={
-              last ?? { categoryId: categoryFilter || categories[0]?.id || "", theme: themeFilter }
+              last ?? {
+                categoryId: categoryFilter || categories[0]?.id || "",
+                tagIds: tagFilter ? [tagFilter] : [],
+              }
             }
             onCancel={() => setEditing(null)}
             onSaved={(saved, another) => {
-              setLast({ categoryId: saved.categoryId, theme: saved.theme });
+              setLast({ categoryId: saved.categoryId, tagIds: saved.tagIds });
               setEditing(another ? { kind: "new", key: Date.now() } : null);
               void reload();
             }}
@@ -168,15 +176,15 @@ function CardsAdmin() {
           ))}
         </select>
         <select
-          value={themeFilter}
-          onChange={(e) => setThemeFilter(e.target.value)}
-          aria-label="Filtrer par thème"
+          value={tagFilter}
+          onChange={(e) => setTagFilter(e.target.value)}
+          aria-label="Filtrer par tag"
           className="rounded-lg border border-zinc-700 bg-zinc-900 px-3 py-2 text-sm"
         >
-          <option value="">Tous les thèmes</option>
-          {themes.map((t) => (
-            <option key={t} value={t}>
-              {t}
+          <option value="">Tous les tags</option>
+          {tags.map((t) => (
+            <option key={t.id} value={t.id}>
+              {t.name} ({t.cardCount})
             </option>
           ))}
         </select>
@@ -208,9 +216,7 @@ function CardsAdmin() {
                   <span className="rounded bg-sky-900/50 px-1.5 py-0.5 text-sky-200">
                     {category?.name ?? "?"}
                   </span>
-                  <span className="rounded bg-violet-900/50 px-1.5 py-0.5 text-violet-200">
-                    {card.theme}
-                  </span>
+                  <TagBadges ids={card.tagIds} tags={tagNames} />
                   <span className="rounded bg-zinc-800 px-1.5 py-0.5 text-zinc-400">
                     {Object.keys(card.answers).length} question(s)
                   </span>
@@ -254,20 +260,22 @@ function CardsAdmin() {
 function CardEditor({
   card,
   categories,
-  themes,
+  tags,
+  onTagCreated,
   defaults,
   onSaved,
   onCancel,
 }: {
   card: AdminCard | null;
   categories: AdminCategory[];
-  themes: string[];
-  defaults: { categoryId: string; theme: string };
+  tags: AdminTag[];
+  onTagCreated: (tag: AdminTag) => void;
+  defaults: { categoryId: string; tagIds: string[] };
   onSaved: (saved: AdminCard, createAnother: boolean) => void;
   onCancel: () => void;
 }) {
   const [categoryId, setCategoryId] = useState(card?.categoryId ?? defaults.categoryId);
-  const [theme, setTheme] = useState(card?.theme ?? defaults.theme);
+  const [tagIds, setTagIds] = useState<string[]>(card?.tagIds ?? defaults.tagIds);
   const [image, setImage] = useState<{ image: string; url: string } | null>(
     card ? { image: card.image, url: card.imageUrl } : null,
   );
@@ -278,13 +286,13 @@ function CardEditor({
 
   const category = categories.find((c) => c.id === categoryId);
   const filled = (category?.prompts ?? []).filter((p) => (answers[p.id]?.length ?? 0) > 0);
-  const valid = !!category && theme.trim().length > 0 && !!image && filled.length > 0;
+  const valid = !!category && tagIds.length > 0 && !!image && filled.length > 0;
 
   async function save(createAnother: boolean) {
     if (!valid || saving || !image) return;
     const input: CardInput = {
       categoryId,
-      theme: theme.trim(),
+      tagIds,
       image: image.image,
       credit: credit.trim() || null,
       answers,
@@ -337,23 +345,10 @@ function CardEditor({
       </div>
 
       <div className="flex flex-col gap-1.5">
-        <label htmlFor="card-theme" className="text-sm font-medium">
-          Thème
-        </label>
-        <input
-          id="card-theme"
-          list="card-themes"
-          value={theme}
-          onChange={(e) => setTheme(e.target.value)}
-          maxLength={QUESTION_LIMITS.theme}
-          placeholder="ex. Manga, Film, Série, Jeu vidéo…"
-          className={input}
-        />
-        <datalist id="card-themes">
-          {themes.map((t) => (
-            <option key={t} value={t} />
-          ))}
-        </datalist>
+        <span className="text-sm font-medium">
+          Tags <span className="font-normal text-zinc-500">(au moins un)</span>
+        </span>
+        <TagPicker tags={tags} value={tagIds} onChange={setTagIds} onTagCreated={onTagCreated} />
       </div>
 
       <div className="flex flex-col gap-1.5">

@@ -2,16 +2,21 @@ import { createHash, randomInt } from "node:crypto";
 import { readdir, readFile } from "node:fs/promises";
 import path from "node:path";
 import { z } from "zod";
-import type { QuizTheme } from "@nakamagames/shared";
-import { normalizeAnswer } from "@nakamagames/shared";
+import {
+  QUESTION_LIMITS,
+  matchesTags,
+  normalizeAnswer,
+  type QuizSettings,
+  type QuizTag,
+} from "@nakamagames/shared";
 
-// Banque de questions du quiz, chargée au démarrage depuis content/quiz/*.csv et *.json.
-// Format documenté dans docs/quiz-questions.md.
+// Banque de questions du quiz utilisée par les parties (en mémoire, rechargée depuis la base)
+// + lecture des fichiers CSV/JSON d'import. Format documenté dans docs/quiz-questions.md.
 
 export interface QuizQuestion {
   id: string;
-  themeId: string;
-  themeName: string;
+  /** Identifiants des tags. */
+  tags: string[];
   prompt: string;
   answers: string[];
   /** Chemin relatif sur le serveur de médias, ex. « quiz/3Hq9…Xw.webp ». */
@@ -26,14 +31,26 @@ export interface QuizQuestion {
   reveal?: string;
 }
 
-export interface LoadReport {
-  files: number;
-  questions: number;
-  errors: string[];
+/** Question lue dans un fichier ou un formulaire : tags désignés par leur nom. */
+export interface ParsedQuestion {
+  id?: string;
+  tagNames: string[];
+  prompt: string;
+  answers: string[];
+  image: string | null;
+  credit: string | null;
 }
 
+export type TagFilter = Pick<QuizSettings, "includeTags" | "excludeTags">;
+const NO_FILTER: TagFilter = { includeTags: [], excludeTags: [] };
+
 /** Images : dossier du jeu + nom aléatoire en WebP (jamais la réponse dans l'URL). */
-const IMAGE_PATH = /^quiz\/[A-Za-z0-9_-]{8,64}\.webp$/;
+export const IMAGE_PATH = /^quiz\/[A-Za-z0-9_-]{8,64}\.webp$/;
+
+const TagNames = z
+  .array(z.string().trim().max(QUESTION_LIMITS.tag, "nom de tag trop long"))
+  .transform((list) => [...new Set(list.filter(Boolean))])
+  .pipe(z.array(z.string()).max(QUESTION_LIMITS.tags, `${QUESTION_LIMITS.tags} tags maximum`));
 
 const RawQuestion = z.object({
   id: z
@@ -41,16 +58,19 @@ const RawQuestion = z.object({
     .trim()
     .regex(/^[A-Za-z0-9_-]{1,64}$/, "id : lettres, chiffres, - et _ uniquement")
     .optional(),
-  theme: z.string({ error: "thème manquant" }).trim().min(1, "thème manquant").max(60),
+  tags: TagNames.optional(),
   question: z
     .string({ error: "question manquante" })
     .trim()
     .min(3, "question manquante")
-    .max(500, "question trop longue (500 caractères max)"),
+    .max(QUESTION_LIMITS.prompt, "question trop longue (500 caractères max)"),
   answers: z
-    .array(z.string().trim().max(100, "réponse trop longue (100 caractères max)"), {
-      error: "au moins une réponse attendue",
-    })
+    .array(
+      z.string().trim().max(QUESTION_LIMITS.answer, "réponse trop longue (100 caractères max)"),
+      {
+        error: "au moins une réponse attendue",
+      },
+    )
     .transform((list) => list.filter((a) => normalizeAnswer(a).length > 0))
     .pipe(z.array(z.string()).min(1, "au moins une réponse attendue")),
   image: z
@@ -58,9 +78,8 @@ const RawQuestion = z.object({
     .trim()
     .regex(IMAGE_PATH, "image : « quiz/nom-aleatoire.webp » attendu")
     .optional(),
-  credit: z.string().trim().max(300).optional(),
+  credit: z.string().trim().max(QUESTION_LIMITS.credit).optional(),
 });
-type RawQuestion = z.input<typeof RawQuestion>;
 
 export function slugify(text: string): string {
   return (
@@ -71,6 +90,35 @@ export function slugify(text: string): string {
       .replace(/[^a-z0-9]+/g, "-")
       .replace(/^-|-$/g, "") || "divers"
   );
+}
+
+/** Réponses dédoublonnées (« MHA » et « mha » : une seule), en gardant la première écriture. */
+export function dedupeAnswers(list: readonly string[]): string[] {
+  return list.filter(
+    (a, i) => list.findIndex((b) => normalizeAnswer(b) === normalizeAnswer(a)) === i,
+  );
+}
+
+/** Valide une question (formulaire, import ou fichier). Renvoie la question ou les raisons du refus. */
+export function validateQuestion(
+  raw: unknown,
+): { ok: true; value: ParsedQuestion } | { ok: false; reason: string } {
+  const parsed = RawQuestion.safeParse(raw);
+  if (!parsed.success) {
+    return { ok: false, reason: parsed.error.issues.map((i) => i.message).join(", ") };
+  }
+  const q = parsed.data;
+  return {
+    ok: true,
+    value: {
+      id: q.id,
+      tagNames: q.tags ?? [],
+      prompt: q.question,
+      answers: dedupeAnswers(q.answers),
+      image: q.image ?? null,
+      credit: q.credit ?? null,
+    },
+  };
 }
 
 // --- CSV (Excel, Google Sheets, LibreOffice) ---
@@ -112,9 +160,14 @@ export function parseCsv(text: string): string[][] {
   return rows.filter((r) => r.some((f) => f.trim() !== ""));
 }
 
-const HEADER_ALIASES: Record<string, keyof RawQuestion> = {
+type Column = "id" | "tags" | "question" | "answers" | "image" | "credit";
+/** En-têtes acceptés (sans accents ni tirets). « theme » reste accepté pour les anciens fichiers. */
+const HEADER_ALIASES: Record<string, Column> = {
   id: "id",
-  theme: "theme",
+  tags: "tags",
+  tag: "tags",
+  theme: "tags",
+  themes: "tags",
   question: "question",
   reponses: "answers",
   reponse: "answers",
@@ -124,12 +177,14 @@ const HEADER_ALIASES: Record<string, keyof RawQuestion> = {
   source: "credit",
 };
 
+const LIST_COLUMNS: Column[] = ["tags", "answers"];
+
 function csvToRaw(text: string, file: string, errors: string[]): Array<[number, unknown]> {
   const [header, ...lines] = parseCsv(text);
   if (!header) return [];
   const columns = header.map((h) => HEADER_ALIASES[slugify(h).replace(/-/g, "")]);
   if (!columns.includes("question") || !columns.includes("answers")) {
-    errors.push(`${file} : en-tête attendu « theme;question;reponses;image;credit »`);
+    errors.push(`${file} : en-tête attendu « tags;question;reponses;image;credit »`);
     return [];
   }
   return lines.map((cells, i) => {
@@ -137,11 +192,14 @@ function csvToRaw(text: string, file: string, errors: string[]): Array<[number, 
     columns.forEach((col, c) => {
       const value = cells[c]?.trim() ?? "";
       if (!col || value === "") return;
-      raw[col] = col === "answers" ? value.split("|") : value;
+      raw[col] = LIST_COLUMNS.includes(col) ? value.split("|") : value;
     });
     return [i + 2, raw]; // n° de ligne dans le tableur (en-tête = ligne 1)
   });
 }
+
+const asList = (v: unknown): string[] | undefined =>
+  typeof v === "string" ? v.split("|") : Array.isArray(v) ? (v as string[]) : undefined;
 
 function jsonToRaw(text: string, file: string, errors: string[]): Array<[number, unknown]> {
   let data: unknown;
@@ -153,49 +211,23 @@ function jsonToRaw(text: string, file: string, errors: string[]): Array<[number,
   }
   const doc = Array.isArray(data) ? { questions: data } : (data as Record<string, unknown>);
   const list = Array.isArray(doc.questions) ? doc.questions : [];
-  const fileTheme = typeof doc.theme === "string" ? doc.theme : undefined;
+  const fileTags = asList(doc.tags ?? doc.theme);
   return list.map((q, i) => {
     const item = { ...(q as Record<string, unknown>) };
-    item.theme ??= fileTheme;
-    if (typeof item.answers === "string") item.answers = item.answers.split("|");
+    item.tags = asList(item.tags ?? item.theme) ?? fileTags;
+    delete item.theme;
+    item.answers = asList(item.answers);
     return [i + 1, item];
   });
-}
-
-/** Valide une question (formulaire, import ou fichier). Renvoie la question ou les raisons du refus. */
-export function validateQuestion(
-  raw: unknown,
-): { ok: true; value: Omit<QuizQuestion, "id"> & { id?: string } } | { ok: false; reason: string } {
-  const parsed = RawQuestion.safeParse(raw);
-  if (!parsed.success) {
-    return { ok: false, reason: parsed.error.issues.map((i) => i.message).join(", ") };
-  }
-  const q = parsed.data;
-  return {
-    ok: true,
-    value: {
-      id: q.id,
-      themeId: slugify(q.theme),
-      themeName: q.theme,
-      prompt: q.question,
-      // Dédoublonnage (« MHA » et « mha » ne servent à rien deux fois), en gardant la
-      // première écriture : c'est elle qui est affichée à la révélation.
-      answers: q.answers.filter(
-        (a, i) => q.answers.findIndex((b) => normalizeAnswer(b) === normalizeAnswer(a)) === i,
-      ),
-      image: q.image ?? null,
-      credit: q.credit ?? null,
-    },
-  };
 }
 
 /** Lit un fichier CSV ou JSON de questions ; les lignes invalides sont rapportées, pas levées. */
 export function parseQuestionFile(
   file: string,
   text: string,
-): { questions: QuizQuestion[]; errors: string[] } {
+): { questions: ParsedQuestion[]; errors: string[] } {
   const errors: string[] = [];
-  const questions: QuizQuestion[] = [];
+  const questions: ParsedQuestion[] = [];
   const raws = file.toLowerCase().endsWith(".json")
     ? jsonToRaw(text, file, errors)
     : csvToRaw(text, file, errors);
@@ -207,29 +239,53 @@ export function parseQuestionFile(
       continue;
     }
     const q = result.value;
-    const id =
-      q.id ??
-      "auto-" + createHash("sha1").update(`${q.themeId}|${q.prompt}`).digest("hex").slice(0, 12);
-    if (ids.has(id)) {
-      errors.push(`${file}:${line} ignorée — identifiant « ${id} » en double`);
+    if (q.id && ids.has(q.id)) {
+      errors.push(`${file}:${line} ignorée — identifiant « ${q.id} » en double`);
       continue;
     }
-    ids.add(id);
-    questions.push({ ...q, id });
+    if (q.id) ids.add(q.id);
+    questions.push(q);
   }
   return { questions, errors };
 }
 
+/** Lit tous les fichiers .csv et .json d'un dossier (questions d'exemple du premier démarrage). */
+export async function parseQuestionDir(
+  dir: string,
+): Promise<{ questions: ParsedQuestion[]; errors: string[]; files: number }> {
+  const errors: string[] = [];
+  const questions: ParsedQuestion[] = [];
+  let entries: string[] = [];
+  try {
+    entries = (await readdir(dir)).filter((f) => /\.(csv|json)$/i.test(f)).sort();
+  } catch {
+    errors.push(`dossier introuvable : ${dir}`);
+  }
+  for (const file of entries) {
+    const parsed = parseQuestionFile(file, await readFile(path.join(dir, file), "utf8"));
+    questions.push(...parsed.questions);
+    errors.push(...parsed.errors);
+  }
+  return { questions, errors, files: entries.length };
+}
+
+/** Identifiant stable d'une question de fichier (sert aux tests et aux exemples). */
+export function fileQuestionId(q: ParsedQuestion): string {
+  return q.id ?? "auto-" + createHash("sha1").update(q.prompt).digest("hex").slice(0, 12);
+}
+
 export class QuestionBank {
   private byId = new Map<string, QuizQuestion>();
+  private tagNames = new Map<string, string>();
 
-  constructor(questions: QuizQuestion[] = []) {
-    this.replaceAll(questions);
+  constructor(questions: QuizQuestion[] = [], tags: Array<{ id: string; name: string }> = []) {
+    this.replaceAll(questions, tags);
   }
 
   /** Remplace tout le contenu (rechargement après une modification dans l'administration). */
-  replaceAll(questions: QuizQuestion[]) {
+  replaceAll(questions: QuizQuestion[], tags: Array<{ id: string; name: string }>) {
     this.byId = new Map(questions.map((q) => [q.id, q]));
+    this.tagNames = new Map(tags.map((t) => [t.id, t.name]));
   }
 
   get size() {
@@ -240,40 +296,50 @@ export class QuestionBank {
     return this.byId.get(id);
   }
 
-  /**
-   * Thèmes et nombre de questions jouables dans une partie : une fiche ne compte qu'une
-   * fois (une seule de ses questions peut sortir par partie).
-   */
-  themes(): QuizTheme[] {
-    const map = new Map<string, QuizTheme>();
-    const counted = new Set<string>();
-    for (const q of this.byId.values()) {
-      const t = map.get(q.themeId) ?? { id: q.themeId, name: q.themeName, count: 0 };
-      const key = `${q.themeId}|${q.group ?? q.id}`;
-      if (!counted.has(key)) {
-        counted.add(key);
-        t.count++;
-      }
-      map.set(q.themeId, t);
-    }
-    return [...map.values()].sort((a, b) => a.name.localeCompare(b.name, "fr"));
+  tagName(id: string): string | undefined {
+    return this.tagNames.get(id);
+  }
+
+  hasTag(id: string): boolean {
+    return this.tagNames.has(id);
   }
 
   /**
-   * Tire `count` questions au hasard dans les thèmes demandés (tous si vide), en évitant
-   * celles déjà jouées dans le salon tant que possible.
+   * Tags et nombre de questions jouables par partie : une fiche ne compte qu'une fois (une
+   * seule de ses questions peut sortir par partie). Seuls les tags utilisés sont listés.
    */
-  pick(
-    themes: readonly string[],
-    count: number,
-    alreadyPlayed: ReadonlySet<string>,
-  ): QuizQuestion[] {
-    const pool = [...this.byId.values()].filter(
-      (q) => themes.length === 0 || themes.includes(q.themeId),
-    );
+  tags(): QuizTag[] {
+    const counted = new Map<string, Set<string>>();
+    for (const q of this.byId.values()) {
+      for (const tag of q.tags) {
+        if (!this.tagNames.has(tag)) continue;
+        const set = counted.get(tag) ?? new Set<string>();
+        set.add(q.group ?? q.id);
+        counted.set(tag, set);
+      }
+    }
+    return [...counted.entries()]
+      .map(([id, set]) => ({ id, name: this.tagNames.get(id)!, count: set.size }))
+      .sort((a, b) => a.name.localeCompare(b.name, "fr"));
+  }
+
+  /** Nombre de questions jouables avec ce filtre (une par fiche). */
+  count(filter: TagFilter = NO_FILTER): number {
+    const keys = new Set<string>();
+    for (const q of this.byId.values()) {
+      if (matchesTags(q.tags, filter)) keys.add(q.group ?? q.id);
+    }
+    return keys.size;
+  }
+
+  /**
+   * Tire `count` questions au hasard selon le filtre de tags, en évitant celles déjà jouées
+   * dans le salon tant que possible, et au plus une question par fiche.
+   */
+  pick(filter: TagFilter, count: number, alreadyPlayed: ReadonlySet<string>): QuizQuestion[] {
+    const pool = [...this.byId.values()].filter((q) => matchesTags(q.tags, filter));
     const fresh = shuffle(pool.filter((q) => !alreadyPlayed.has(q.id)));
     const seen = shuffle(pool.filter((q) => alreadyPlayed.has(q.id)));
-    // Une seule question par fiche dans une même partie.
     const groups = new Set<string>();
     const picked: QuizQuestion[] = [];
     for (const q of [...fresh, ...seen]) {
@@ -285,37 +351,6 @@ export class QuestionBank {
       picked.push(q);
     }
     return picked;
-  }
-
-  /** Charge tous les fichiers .csv et .json d'un dossier (les erreurs sont rapportées, pas levées). */
-  static async load(dir: string): Promise<{ bank: QuestionBank; report: LoadReport }> {
-    const errors: string[] = [];
-    const questions: QuizQuestion[] = [];
-    let entries: string[] = [];
-    try {
-      entries = (await readdir(dir)).filter((f) => /\.(csv|json)$/i.test(f)).sort();
-    } catch {
-      errors.push(`dossier introuvable : ${dir}`);
-    }
-
-    const ids = new Set<string>();
-    for (const file of entries) {
-      const text = await readFile(path.join(dir, file), "utf8");
-      const parsed = parseQuestionFile(file, text);
-      errors.push(...parsed.errors);
-      for (const q of parsed.questions) {
-        if (ids.has(q.id)) {
-          errors.push(`${file} : identifiant « ${q.id} » en double (déjà dans un autre fichier)`);
-          continue;
-        }
-        ids.add(q.id);
-        questions.push(q);
-      }
-    }
-    return {
-      bank: new QuestionBank(questions),
-      report: { files: entries.length, questions: questions.length, errors },
-    };
   }
 }
 

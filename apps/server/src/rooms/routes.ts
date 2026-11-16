@@ -3,7 +3,7 @@ import {
   isValidRoomCode,
   normalizeRoomCode,
   type PublicRoomSummary,
-  type QuizTheme,
+  type QuizTag,
   type RoomPreview,
 } from "@nakamagames/shared";
 import type { AppContext } from "../context";
@@ -14,10 +14,25 @@ export async function roomRoutes(app: FastifyInstance, ctx: AppContext) {
     rooms: ctx.rooms.listPublic(),
   }));
 
-  /** Thèmes du quiz (pour les réglages de partie). */
-  app.get("/api/games/quiz/themes", async (): Promise<{ themes: QuizTheme[] }> => ({
-    themes: ctx.quiz.bank.themes(),
+  /** Tags du quiz utilisés par au moins une question (pour les réglages de partie). */
+  app.get("/api/games/quiz/tags", async (): Promise<{ tags: QuizTag[]; total: number }> => ({
+    tags: ctx.quiz.bank.tags(),
+    total: ctx.quiz.bank.count(),
   }));
+
+  /** Nombre de questions jouables pour un filtre (?include=id,id&exclude=id). */
+  app.get<{ Querystring: { include?: string; exclude?: string } }>(
+    "/api/games/quiz/count",
+    async (request): Promise<{ count: number }> => {
+      const list = (v?: string) => (v ? v.split(",").slice(0, 100) : []);
+      return {
+        count: ctx.quiz.bank.count({
+          includeTags: list(request.query.include),
+          excludeTags: list(request.query.exclude),
+        }),
+      };
+    },
+  );
 
   /** Aperçu d'un salon avant de le rejoindre (lien d'invitation). */
   app.get<{ Params: { code: string } }>(

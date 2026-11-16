@@ -1,7 +1,8 @@
 // Types de l'administration des questions du quiz (API /api/admin/quiz/*).
 
 export const QUESTION_LIMITS = {
-  theme: 60,
+  tag: 40,
+  tags: 8,
   prompt: 500,
   answer: 100,
   answers: 30,
@@ -10,7 +11,8 @@ export const QUESTION_LIMITS = {
 
 /** Données saisies dans le formulaire (création ou modification). */
 export interface QuestionInput {
-  theme: string;
+  /** Identifiants des tags. */
+  tagIds: string[];
   prompt: string;
   /** Réponses acceptées ; la première est celle affichée à la révélation. */
   answers: string[];
@@ -29,8 +31,14 @@ export interface AdminQuestion extends QuestionInput {
 
 export interface AdminQuestionList {
   questions: AdminQuestion[];
-  /** Noms des thèmes existants (suggestions du formulaire). */
-  themes: string[];
+  tags: AdminTag[];
+}
+
+export interface AdminTag {
+  id: string;
+  name: string;
+  questionCount: number;
+  cardCount: number;
 }
 
 export interface ImageUploadResult {
@@ -75,7 +83,7 @@ export interface AdminCategory {
 
 export interface CardInput {
   categoryId: string;
-  theme: string;
+  tagIds: string[];
   image: string;
   credit: string | null;
   /** Réponses acceptées par question type (clé = id du prompt). */
@@ -92,5 +100,5 @@ export interface AdminCard extends CardInput {
 export interface AdminCardList {
   cards: AdminCard[];
   categories: AdminCategory[];
-  themes: string[];
+  tags: AdminTag[];
 }

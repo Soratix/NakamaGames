@@ -10,12 +10,13 @@ import type {
   ImportResult,
   QuestionInput,
 } from "@nakamagames/shared";
+import { QUESTION_LIMITS } from "@nakamagames/shared";
 import type { AppContext } from "../context";
 import { parseQuestionFile, validateQuestion } from "../games/quiz/bank";
 import type { QuestionData } from "../games/quiz/service";
 import { IMAGE_MAX_INPUT_BYTES, ImageError, processImage, randomImagePath } from "../media/images";
 import { LocalMediaStore, assertSafePath } from "../media/store";
-import { cardRoutes } from "./cards-routes";
+import { cardRoutes, tagRoutes } from "./cards-routes";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -23,11 +24,21 @@ export function isAdmin(ctx: AppContext, request: FastifyRequest): boolean {
   return !!request.user && ctx.config.ADMIN_DISCORD_IDS.includes(request.user.discordId);
 }
 
-/** Formulaire → question validée, ou réponse 400 avec la raison. */
-function parseInput(body: unknown, reply: FastifyReply): QuestionData | null {
+/** Formulaire → question validée (tags existants uniquement), ou réponse 400 avec la raison. */
+async function parseInput(
+  ctx: AppContext,
+  body: unknown,
+  reply: FastifyReply,
+): Promise<QuestionData | null> {
   const input = (body ?? {}) as Partial<QuestionInput>;
+  const tagIds = Array.isArray(input.tagIds)
+    ? input.tagIds.filter((t): t is string => typeof t === "string" && UUID.test(t))
+    : [];
+  if (tagIds.length > QUESTION_LIMITS.tags) {
+    void reply.code(400).send({ error: `${QUESTION_LIMITS.tags} tags maximum` });
+    return null;
+  }
   const result = validateQuestion({
-    theme: input.theme,
     question: input.prompt,
     answers: input.answers,
     image: input.image ?? undefined,
@@ -37,8 +48,8 @@ function parseInput(body: unknown, reply: FastifyReply): QuestionData | null {
     void reply.code(400).send({ error: result.reason });
     return null;
   }
-  const { id: _id, themeId: _t, ...data } = result.value;
-  return data;
+  const { tagNames: _names, id: _id, ...data } = result.value;
+  return { ...data, tagIds: await ctx.quiz.knownTagIds(tagIds) };
 }
 
 function csvCell(value: string): string {
@@ -80,11 +91,12 @@ export async function adminRoutes(app: FastifyInstance, ctx: AppContext) {
     });
 
     await cardRoutes(admin, ctx);
+    await tagRoutes(admin, ctx);
 
     admin.get("/api/admin/quiz/questions", async (): Promise<AdminQuestionList> => quiz.list());
 
     admin.post("/api/admin/quiz/questions", async (request, reply) => {
-      const data = parseInput(request.body, reply);
+      const data = await parseInput(ctx, request.body, reply);
       if (!data) return;
       const created: AdminQuestion = await quiz.create(data);
       request.log.info({ id: created.id }, "question créée");
@@ -95,7 +107,7 @@ export async function adminRoutes(app: FastifyInstance, ctx: AppContext) {
       "/api/admin/quiz/questions/:id",
       async (request, reply) => {
         if (!UUID.test(request.params.id)) return reply.code(404).send({ error: "introuvable" });
-        const data = parseInput(request.body, reply);
+        const data = await parseInput(ctx, request.body, reply);
         if (!data) return;
         const updated = await quiz.update(request.params.id, data);
         if (!updated) return reply.code(404).send({ error: "introuvable" });
@@ -153,9 +165,7 @@ export async function adminRoutes(app: FastifyInstance, ctx: AppContext) {
       }
       const text = (await file.toBuffer()).toString("utf8");
       const { questions, errors } = parseQuestionFile(file.filename, text);
-      const { imported, duplicates } = await quiz.importMany(
-        questions.map(({ id: _id, themeId: _t, ...q }) => q),
-      );
+      const { imported, duplicates } = await quiz.importMany(questions);
       const result: ImportResult = {
         imported,
         errors: [...errors, ...duplicates.map((p) => `déjà présente, ignorée : « ${p} »`)],
@@ -166,11 +176,21 @@ export async function adminRoutes(app: FastifyInstance, ctx: AppContext) {
 
     // Export de toutes les questions (sauvegarde, ou retouche dans un tableur).
     admin.get("/api/admin/quiz/export", async (_request, reply) => {
-      const { questions } = await quiz.list();
+      const { questions, tags } = await quiz.list();
+      const tagName = new Map(tags.map((t) => [t.id, t.name]));
       const lines = [
-        "theme;question;reponses;image;credit",
+        "tags;question;reponses;image;credit",
         ...questions.map((q) =>
-          [q.theme, q.prompt, q.answers.join("|"), q.image ?? "", q.credit ?? ""]
+          [
+            q.tagIds
+              .map((id) => tagName.get(id))
+              .filter(Boolean)
+              .join("|"),
+            q.prompt,
+            q.answers.join("|"),
+            q.image ?? "",
+            q.credit ?? "",
+          ]
             .map(csvCell)
             .join(";"),
         ),

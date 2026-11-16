@@ -1,8 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { normalizeAnswer, type AdminQuestion, type ImportResult } from "@nakamagames/shared";
+import {
+  normalizeAnswer,
+  type AdminQuestion,
+  type AdminTag,
+  type ImportResult,
+} from "@nakamagames/shared";
 import { adminApi } from "../../api";
 import { AdminOnly } from "./AdminTabs";
 import { QuestionEditor } from "./QuestionEditor";
+import { TagBadges } from "./TagPicker";
 
 type Editing = { kind: "new"; key: number } | { kind: "edit"; question: AdminQuestion } | null;
 
@@ -16,12 +22,13 @@ export function QuestionsPage() {
 
 function QuestionsAdmin() {
   const [questions, setQuestions] = useState<AdminQuestion[] | null>(null);
-  const [themes, setThemes] = useState<string[]>([]);
+  const [tags, setTags] = useState<AdminTag[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [search, setSearch] = useState("");
-  const [themeFilter, setThemeFilter] = useState("");
+  const [tagFilter, setTagFilter] = useState("");
   const [editing, setEditing] = useState<Editing>(null);
-  const [lastTheme, setLastTheme] = useState("");
+  /** Tags de la dernière question enregistrée : repris pour la suivante (saisie en série). */
+  const [lastTags, setLastTags] = useState<string[]>([]);
   const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
   const [importResult, setImportResult] = useState<ImportResult | null>(null);
   const [importing, setImporting] = useState(false);
@@ -32,7 +39,7 @@ function QuestionsAdmin() {
     try {
       const data = await adminApi.list();
       setQuestions(data.questions);
-      setThemes(data.themes);
+      setTags(data.tags);
     } catch (err) {
       setError((err as Error).message);
     }
@@ -45,7 +52,7 @@ function QuestionsAdmin() {
       .then((data) => {
         if (!active) return;
         setQuestions(data.questions);
-        setThemes(data.themes);
+        setTags(data.tags);
       })
       .catch((err: Error) => active && setError(err.message));
     return () => {
@@ -62,12 +69,14 @@ function QuestionsAdmin() {
     const q = normalizeAnswer(search);
     return (questions ?? []).filter(
       (item) =>
-        (!themeFilter || item.theme === themeFilter) &&
+        (!tagFilter || item.tagIds.includes(tagFilter)) &&
         (!q ||
           normalizeAnswer(item.prompt).includes(q) ||
           item.answers.some((a) => normalizeAnswer(a).includes(q))),
     );
-  }, [questions, search, themeFilter]);
+  }, [questions, search, tagFilter]);
+
+  const tagNames = useMemo(() => new Map(tags.map((t) => [t.id, t.name])), [tags]);
 
   async function remove(id: string) {
     setConfirmDelete(null);
@@ -102,9 +111,7 @@ function QuestionsAdmin() {
         <div>
           <h1 className="text-2xl font-bold">Questions du quiz</h1>
           <p className="text-sm text-zinc-400">
-            {questions
-              ? `${questions.length} question(s), ${themes.length} thème(s)`
-              : "Chargement…"}
+            {questions ? `${questions.length} question(s)` : "Chargement…"}
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
@@ -170,11 +177,12 @@ function QuestionsAdmin() {
           <QuestionEditor
             key={editing.kind === "new" ? `new-${editing.key}` : editing.question.id}
             question={editing.kind === "edit" ? editing.question : null}
-            themes={themes}
-            defaultTheme={lastTheme || themeFilter}
+            tags={tags}
+            defaultTags={lastTags.length ? lastTags : tagFilter ? [tagFilter] : []}
+            onTagCreated={(tag) => setTags((list) => [...list, tag])}
             onCancel={() => setEditing(null)}
             onSaved={(saved, createAnother) => {
-              setLastTheme(saved.theme);
+              setLastTags(saved.tagIds);
               setEditing(createAnother ? { kind: "new", key: Date.now() } : null);
               void reload();
             }}
@@ -191,15 +199,15 @@ function QuestionsAdmin() {
           className="min-w-0 flex-1 rounded-lg border border-zinc-700 bg-zinc-900 px-3 py-2 text-sm focus:border-violet-500 focus:outline-none"
         />
         <select
-          value={themeFilter}
-          onChange={(e) => setThemeFilter(e.target.value)}
-          aria-label="Filtrer par thème"
+          value={tagFilter}
+          onChange={(e) => setTagFilter(e.target.value)}
+          aria-label="Filtrer par tag"
           className="rounded-lg border border-zinc-700 bg-zinc-900 px-3 py-2 text-sm"
         >
-          <option value="">Tous les thèmes</option>
-          {themes.map((t) => (
-            <option key={t} value={t}>
-              {t}
+          <option value="">Tous les tags</option>
+          {tags.map((t) => (
+            <option key={t.id} value={t.id}>
+              {t.name} ({t.questionCount})
             </option>
           ))}
         </select>
@@ -230,9 +238,7 @@ function QuestionsAdmin() {
             <div className="min-w-0 flex-1">
               <p className="font-medium">{q.prompt}</p>
               <div className="mt-1 flex flex-wrap items-center gap-1.5 text-xs">
-                <span className="rounded bg-violet-900/50 px-1.5 py-0.5 text-violet-200">
-                  {q.theme}
-                </span>
+                <TagBadges ids={q.tagIds} tags={tagNames} />
                 {q.answers.map((a, i) => (
                   <span
                     key={a}

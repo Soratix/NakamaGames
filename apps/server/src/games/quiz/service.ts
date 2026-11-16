@@ -1,10 +1,11 @@
-import { asc, count, desc, eq } from "drizzle-orm";
+import { asc, count, desc, eq, inArray, sql } from "drizzle-orm";
 import type {
   AdminCard,
   AdminCardList,
   AdminCategory,
   AdminQuestion,
   AdminQuestionList,
+  AdminTag,
   CardInput,
   CategoryPrompt,
 } from "@nakamagames/shared";
@@ -13,22 +14,29 @@ import {
   quizCards,
   quizCategories,
   quizQuestions,
+  quizTags,
   type QuizCardRow,
   type QuizCategoryRow,
   type QuizQuestionRow,
+  type QuizTagRow,
 } from "../../db/schema";
 import type { MediaStore } from "../../media/store";
-import { slugify, type QuestionBank, type QuizQuestion } from "./bank";
+import type { ParsedQuestion, QuestionBank, QuizQuestion } from "./bank";
 import { DEFAULT_CATEGORIES, cardToQuestions } from "./cards";
 
-/** Question validée (sans identifiant), prête à être enregistrée. */
-export type QuestionData = Omit<QuizQuestion, "id" | "themeId"> & { themeId?: string };
+/** Question validée, prête à être enregistrée (tags désignés par leur identifiant). */
+export interface QuestionData {
+  tagIds: string[];
+  prompt: string;
+  answers: string[];
+  image: string | null;
+  credit: string | null;
+}
 
 function toBankQuestion(row: QuizQuestionRow): QuizQuestion {
   return {
     id: row.id,
-    themeId: slugify(row.theme),
-    themeName: row.theme,
+    tags: row.tagIds,
     prompt: row.prompt,
     answers: row.answers,
     image: row.image,
@@ -36,19 +44,12 @@ function toBankQuestion(row: QuizQuestionRow): QuizQuestion {
   };
 }
 
-function toColumns(q: QuestionData) {
-  return {
-    theme: q.themeName,
-    prompt: q.prompt,
-    answers: q.answers,
-    image: q.image,
-    credit: q.credit,
-  };
-}
+const sortByName = <T extends { name: string }>(list: T[]) =>
+  list.sort((a, b) => a.name.localeCompare(b.name, "fr"));
 
 /**
- * Questions du quiz : stockées en base, gardées en mémoire dans la banque utilisée par
- * les parties. Toute modification recharge la banque (quelques milliers de lignes au plus).
+ * Contenu du quiz (questions, fiches, catégories, tags) : stocké en base, gardé en mémoire
+ * dans la banque utilisée par les parties. Toute modification recharge la banque.
  */
 export class QuizService {
   constructor(
@@ -63,27 +64,189 @@ export class QuizService {
 
   /** Recharge la banque : questions rédigées + questions générées depuis les fiches. */
   async reload(): Promise<number> {
-    const [rows, categories, cards] = await Promise.all([
+    const [rows, categories, cards, tags] = await Promise.all([
       this.db.select().from(quizQuestions),
       this.db.select().from(quizCategories),
       this.db.select().from(quizCards),
+      this.db.select().from(quizTags),
     ]);
     const byId = new Map(categories.map((c) => [c.id, c]));
     const generated = cards.flatMap((card) => {
       const category = byId.get(card.categoryId);
       return category ? cardToQuestions(card, category) : [];
     });
-    this.bank.replaceAll([...rows.map(toBankQuestion), ...generated]);
+    this.bank.replaceAll([...rows.map(toBankQuestion), ...generated], tags);
     return rows.length + generated.length;
   }
 
-  /** Thèmes utilisés par les questions et les fiches (suggestions des formulaires). */
-  private async allThemes(): Promise<string[]> {
-    const [q, c] = await Promise.all([
-      this.db.selectDistinct({ theme: quizQuestions.theme }).from(quizQuestions),
-      this.db.selectDistinct({ theme: quizCards.theme }).from(quizCards),
+  // --- Tags ---
+
+  async listTags(): Promise<AdminTag[]> {
+    const [tags, questions, cards] = await Promise.all([
+      this.db.select().from(quizTags),
+      this.db.select({ tagIds: quizQuestions.tagIds }).from(quizQuestions),
+      this.db.select({ tagIds: quizCards.tagIds }).from(quizCards),
     ]);
-    return [...new Set([...q, ...c].map((r) => r.theme))].sort((a, b) => a.localeCompare(b, "fr"));
+    const usage = (rows: Array<{ tagIds: string[] }>) => {
+      const map = new Map<string, number>();
+      for (const r of rows) for (const t of r.tagIds) map.set(t, (map.get(t) ?? 0) + 1);
+      return map;
+    };
+    const q = usage(questions);
+    const c = usage(cards);
+    return sortByName(
+      tags.map((t) => ({
+        id: t.id,
+        name: t.name,
+        questionCount: q.get(t.id) ?? 0,
+        cardCount: c.get(t.id) ?? 0,
+      })),
+    );
+  }
+
+  /** Ne garde que les identifiants de tags existants (dédoublonnés). */
+  async knownTagIds(ids: readonly string[]): Promise<string[]> {
+    const unique = [...new Set(ids)];
+    if (unique.length === 0) return [];
+    const rows = await this.db
+      .select({ id: quizTags.id })
+      .from(quizTags)
+      .where(inArray(quizTags.id, unique));
+    const known = new Set(rows.map((r) => r.id));
+    return unique.filter((id) => known.has(id));
+  }
+
+  /** Crée ou renomme un tag ; null si le nom est déjà pris, undefined si introuvable. */
+  async saveTag(id: string | null, name: string): Promise<QuizTagRow | null | undefined> {
+    const [taken] = await this.db
+      .select({ id: quizTags.id })
+      .from(quizTags)
+      .where(sql`lower(${quizTags.name}) = lower(${name})`);
+    if (taken && taken.id !== id) return null;
+    const [row] = id
+      ? await this.db.update(quizTags).set({ name }).where(eq(quizTags.id, id)).returning()
+      : await this.db.insert(quizTags).values({ name }).returning();
+    await this.reload();
+    return row;
+  }
+
+  /** Supprime un tag et le retire de toutes les questions et fiches qui le portent. */
+  async removeTag(id: string): Promise<boolean> {
+    const deleted = await this.db.transaction(async (tx) => {
+      await tx
+        .update(quizQuestions)
+        .set({ tagIds: sql`array_remove(${quizQuestions.tagIds}, ${id}::uuid)` })
+        .where(sql`${id}::uuid = ANY(${quizQuestions.tagIds})`);
+      await tx
+        .update(quizCards)
+        .set({ tagIds: sql`array_remove(${quizCards.tagIds}, ${id}::uuid)` })
+        .where(sql`${id}::uuid = ANY(${quizCards.tagIds})`);
+      return tx.delete(quizTags).where(eq(quizTags.id, id)).returning({ id: quizTags.id });
+    });
+    if (deleted.length === 0) return false;
+    await this.reload();
+    return true;
+  }
+
+  /** Noms de tags → identifiants, en créant les tags manquants (imports de fichiers). */
+  private async resolveTagNames(names: readonly string[]): Promise<Map<string, string>> {
+    const wanted = [...new Set(names.map((n) => n.trim()).filter(Boolean))];
+    const all = await this.db.select().from(quizTags);
+    const byName = new Map(all.map((t) => [t.name.toLowerCase(), t.id]));
+    const missing = wanted.filter((n) => !byName.has(n.toLowerCase()));
+    if (missing.length > 0) {
+      const created = await this.db
+        .insert(quizTags)
+        .values(missing.map((name) => ({ name })))
+        .onConflictDoNothing()
+        .returning();
+      for (const t of created) byName.set(t.name.toLowerCase(), t.id);
+    }
+    return byName;
+  }
+
+  // --- Questions rédigées ---
+
+  async list(): Promise<AdminQuestionList> {
+    const [rows, tags] = await Promise.all([
+      this.db.select().from(quizQuestions).orderBy(desc(quizQuestions.createdAt)),
+      this.listTags(),
+    ]);
+    return { questions: rows.map((r) => this.toAdmin(r)), tags };
+  }
+
+  async create(q: QuestionData): Promise<AdminQuestion> {
+    const [row] = await this.db.insert(quizQuestions).values(q).returning();
+    await this.reload();
+    return this.toAdmin(row!);
+  }
+
+  async update(id: string, q: QuestionData): Promise<AdminQuestion | null> {
+    const [before] = await this.db.select().from(quizQuestions).where(eq(quizQuestions.id, id));
+    if (!before) return null;
+    const [row] = await this.db
+      .update(quizQuestions)
+      .set({ ...q, updatedAt: new Date() })
+      .where(eq(quizQuestions.id, id))
+      .returning();
+    await this.reload();
+    await this.removeImage(before.image !== row!.image ? before.image : null);
+    return this.toAdmin(row!);
+  }
+
+  async remove(id: string): Promise<boolean> {
+    const [row] = await this.db.delete(quizQuestions).where(eq(quizQuestions.id, id)).returning();
+    if (!row) return false;
+    await this.reload();
+    await this.removeImage(row.image);
+    return true;
+  }
+
+  /**
+   * Ajout en masse depuis un fichier (tags désignés par leur nom, créés au besoin) ; les
+   * questions déjà présentes (même intitulé) sont ignorées.
+   */
+  async importMany(list: ParsedQuestion[]): Promise<{ imported: number; duplicates: string[] }> {
+    const key = (prompt: string) => prompt.trim().toLowerCase().replace(/\s+/g, " ");
+    const existing = new Set(
+      (await this.db.select({ prompt: quizQuestions.prompt }).from(quizQuestions)).map((r) =>
+        key(r.prompt),
+      ),
+    );
+    const duplicates: string[] = [];
+    const fresh = list.filter((q) => {
+      if (existing.has(key(q.prompt))) {
+        duplicates.push(q.prompt);
+        return false;
+      }
+      existing.add(key(q.prompt));
+      return true;
+    });
+    if (fresh.length > 0) {
+      const tagIds = await this.resolveTagNames(fresh.flatMap((q) => q.tagNames));
+      await this.db.insert(quizQuestions).values(
+        fresh.map((q) => ({
+          tagIds: [
+            ...new Set(
+              q.tagNames
+                .map((n) => tagIds.get(n.trim().toLowerCase()))
+                .filter((id): id is string => !!id),
+            ),
+          ],
+          prompt: q.prompt,
+          answers: q.answers,
+          image: q.image,
+          credit: q.credit,
+        })),
+      );
+    }
+    await this.reload();
+    return { imported: fresh.length, duplicates };
+  }
+
+  async count(): Promise<number> {
+    const [row] = await this.db.select({ n: count() }).from(quizQuestions);
+    return row?.n ?? 0;
   }
 
   // --- Catégories de fiches ---
@@ -135,7 +298,7 @@ export class QuizService {
     return row;
   }
 
-  /** Suppression refusée (false) tant que la catégorie contient des fiches. */
+  /** Suppression refusée tant que la catégorie contient des fiches. */
   async removeCategory(id: string): Promise<"ok" | "not_found" | "not_empty"> {
     const [used] = await this.db
       .select({ n: count() })
@@ -152,12 +315,12 @@ export class QuizService {
   // --- Fiches ---
 
   async listCards(): Promise<AdminCardList> {
-    const [cards, categories, themes] = await Promise.all([
+    const [cards, categories, tags] = await Promise.all([
       this.db.select().from(quizCards).orderBy(desc(quizCards.createdAt)),
       this.listCategories(),
-      this.allThemes(),
+      this.listTags(),
     ]);
-    return { cards: cards.map((c) => this.toAdminCard(c)), categories, themes };
+    return { cards: cards.map((c) => this.toAdminCard(c)), categories, tags };
   }
 
   async saveCard(id: string | null, data: CardInput): Promise<AdminCard | null> {
@@ -188,80 +351,7 @@ export class QuizService {
     return true;
   }
 
-  private toAdminCard(row: QuizCardRow): AdminCard {
-    return {
-      id: row.id,
-      categoryId: row.categoryId,
-      theme: row.theme,
-      image: row.image,
-      imageUrl: this.imageUrl(row.image)!,
-      credit: row.credit,
-      answers: row.answers,
-      createdAt: row.createdAt.toISOString(),
-      updatedAt: row.updatedAt.toISOString(),
-    };
-  }
-
-  async list(): Promise<AdminQuestionList> {
-    const rows = await this.db
-      .select()
-      .from(quizQuestions)
-      .orderBy(asc(quizQuestions.theme), asc(quizQuestions.createdAt));
-    const themes = await this.allThemes();
-    return { questions: rows.map((r) => this.toAdmin(r)), themes };
-  }
-
-  async create(q: QuestionData): Promise<AdminQuestion> {
-    const [row] = await this.db.insert(quizQuestions).values(toColumns(q)).returning();
-    await this.reload();
-    return this.toAdmin(row!);
-  }
-
-  /** Renvoie la question modifiée et l'ancienne image si elle a changé (à supprimer). */
-  async update(id: string, q: QuestionData) {
-    const [before] = await this.db.select().from(quizQuestions).where(eq(quizQuestions.id, id));
-    if (!before) return null;
-    const [row] = await this.db
-      .update(quizQuestions)
-      .set({ ...toColumns(q), updatedAt: new Date() })
-      .where(eq(quizQuestions.id, id))
-      .returning();
-    await this.reload();
-    await this.removeImage(before.image !== row!.image ? before.image : null);
-    return this.toAdmin(row!);
-  }
-
-  async remove(id: string): Promise<boolean> {
-    const [row] = await this.db.delete(quizQuestions).where(eq(quizQuestions.id, id)).returning();
-    if (!row) return false;
-    await this.reload();
-    await this.removeImage(row.image);
-    return true;
-  }
-
-  /** Ajout en masse ; les questions déjà présentes (même thème + même intitulé) sont ignorées. */
-  async importMany(list: QuestionData[]): Promise<{ imported: number; duplicates: string[] }> {
-    const existing = new Set(
-      (await this.db.select().from(quizQuestions)).map((r) => key(r.theme, r.prompt)),
-    );
-    const duplicates: string[] = [];
-    const fresh = list.filter((q) => {
-      const k = key(q.themeName, q.prompt);
-      if (existing.has(k)) {
-        duplicates.push(q.prompt);
-        return false;
-      }
-      existing.add(k);
-      return true;
-    });
-    if (fresh.length > 0) await this.db.insert(quizQuestions).values(fresh.map(toColumns));
-    await this.reload();
-    return { imported: fresh.length, duplicates };
-  }
-
-  async count(): Promise<number> {
-    return (await this.db.select({ id: quizQuestions.id }).from(quizQuestions)).length;
-  }
+  // --- Utilitaires ---
 
   /** Suppression « au mieux » d'une image devenue inutile (une erreur n'empêche rien). */
   private async removeImage(path: string | null) {
@@ -276,7 +366,7 @@ export class QuizService {
   private toAdmin(row: QuizQuestionRow): AdminQuestion {
     return {
       id: row.id,
-      theme: row.theme,
+      tagIds: row.tagIds,
       prompt: row.prompt,
       answers: row.answers,
       image: row.image,
@@ -286,7 +376,18 @@ export class QuizService {
       updatedAt: row.updatedAt.toISOString(),
     };
   }
-}
 
-const key = (theme: string, prompt: string) =>
-  `${slugify(theme)}|${prompt.trim().toLowerCase().replace(/\s+/g, " ")}`;
+  private toAdminCard(row: QuizCardRow): AdminCard {
+    return {
+      id: row.id,
+      categoryId: row.categoryId,
+      tagIds: row.tagIds,
+      image: row.image,
+      imageUrl: this.imageUrl(row.image)!,
+      credit: row.credit,
+      answers: row.answers,
+      createdAt: row.createdAt.toISOString(),
+      updatedAt: row.updatedAt.toISOString(),
+    };
+  }
+}

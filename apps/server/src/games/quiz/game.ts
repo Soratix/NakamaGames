@@ -60,6 +60,8 @@ export class QuizGame implements GameInstance {
     private readonly settings: QuizSettings,
     private readonly questions: QuizQuestion[],
     private readonly mediaUrl: (path: string) => string,
+    /** Nom affiché d'un tag (à partir de son identifiant). */
+    private readonly tagName: (id: string) => string | undefined,
     private readonly timings: QuizTimings = DEFAULT_TIMINGS,
   ) {}
 
@@ -192,7 +194,7 @@ export class QuizGame implements GameInstance {
         ? {
             prompt: q.prompt,
             imageUrl: q.image ? this.mediaUrl(q.image) : null,
-            theme: q.themeName,
+            tags: q.tags.map(this.tagName).filter((n): n is string => !!n),
           }
         : null,
       answer: showAnswer ? (q.reveal ?? q.answers[0]!) : null,

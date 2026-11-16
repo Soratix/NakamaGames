@@ -13,8 +13,10 @@ export interface QuizSettings {
   scoring: QuizScoring;
   /** Affiche à tous les mauvaises propositions des joueurs, en direct. */
   showGuesses: boolean;
-  /** Identifiants de thèmes ; vide = tous les thèmes. */
-  themes: string[];
+  /** Tags inclus : une question sort si elle porte au moins un de ces tags (vide = tous). */
+  includeTags: string[];
+  /** Tags exclus : une question qui porte l'un de ces tags ne sort jamais. */
+  excludeTags: string[];
 }
 
 export const QUIZ_LIMITS = {
@@ -33,7 +35,8 @@ export const DEFAULT_QUIZ_SETTINGS: QuizSettings = {
   timePerQuestion: 20,
   scoring: "speed",
   showGuesses: false,
-  themes: [],
+  includeTags: [],
+  excludeTags: [],
 };
 
 /**
@@ -49,10 +52,20 @@ export function quizSpeedPoints(firstFoundAt: number | null, endsAt: number, now
   return Math.round(QUIZ_POINTS_MAX - (QUIZ_POINTS_MAX - QUIZ_POINTS_MIN) * ratio);
 }
 
-export interface QuizTheme {
+export interface QuizTag {
   id: string;
   name: string;
+  /** Nombre de questions jouables portant ce tag. */
   count: number;
+}
+
+/** Une question passe-t-elle le filtre de tags de la partie ? */
+export function matchesTags(
+  tags: readonly string[],
+  settings: Pick<QuizSettings, "includeTags" | "excludeTags">,
+): boolean {
+  if (tags.some((t) => settings.excludeTags.includes(t))) return false;
+  return settings.includeTags.length === 0 || tags.some((t) => settings.includeTags.includes(t));
 }
 
 export type QuizPhase = "countdown" | "question" | "reveal" | "results";
@@ -83,7 +96,7 @@ export interface QuizSnapshot {
   endsAt: number;
   durationMs: number;
   /** Présente pendant « question » et « reveal » uniquement. */
-  question: { prompt: string; imageUrl: string | null; theme: string } | null;
+  question: { prompt: string; imageUrl: string | null; tags: string[] } | null;
   /** Bonnes réponses : uniquement pendant « reveal » et « results ». */
   answer: string | null;
   /** Classement (score décroissant). */

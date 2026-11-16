@@ -60,13 +60,13 @@ beforeAll(async () => {
   const quizBank = new QuestionBank(
     ["Canberra", "Au", "Loire"].map((answer, i) => ({
       id: `q${i}`,
-      themeId: "geo",
-      themeName: "Géo",
+      tags: ["geo"],
       prompt: `Question ${answer} ?`,
       answers: [answer],
       image: null,
       credit: null,
     })),
+    [{ id: "geo", name: "Géo" }],
   );
   const ctx: AppContext = {
     config: config.data,
@@ -218,8 +218,10 @@ describe("salons en temps réel", () => {
   });
 
   it("partie de quiz : thèmes, lancement, réponses, anti-spoiler, fin", async () => {
-    const themes = await (await fetch(`${url}/api/games/quiz/themes`)).json();
-    expect(themes).toEqual({ themes: [{ id: "geo", name: "Géo", count: 3 }] });
+    const tags = await (await fetch(`${url}/api/games/quiz/tags`)).json();
+    expect(tags).toEqual({ tags: [{ id: "geo", name: "Géo", count: 3 }], total: 3 });
+    const filtered = await (await fetch(`${url}/api/games/quiz/count?exclude=geo`)).json();
+    expect(filtered).toEqual({ count: 0 });
 
     const host = await client({ session: "session-alice" });
     const created = await call<{ code: string }>(host, "room:create", { gameId: "quiz" });

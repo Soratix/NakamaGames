@@ -22,7 +22,8 @@ const SettingsPatch = z
       .max(QUIZ_LIMITS.timePerQuestion.max),
     scoring: z.enum(["speed", "fixed"]),
     showGuesses: z.boolean(),
-    themes: z.array(z.string().max(80)).max(100),
+    includeTags: z.array(z.string().max(80)).max(100),
+    excludeTags: z.array(z.string().max(80)).max(100),
   })
   .partial()
   .strict();
@@ -41,21 +42,28 @@ export function createQuizModule({ bank, mediaBaseUrl, timings }: QuizModuleOpti
   return {
     id: "quiz",
 
-    defaultSettings: () => ({ ...DEFAULT_QUIZ_SETTINGS, themes: [] }),
+    defaultSettings: () => ({ ...DEFAULT_QUIZ_SETTINGS, includeTags: [], excludeTags: [] }),
 
     mergeSettings(current, patch) {
       const parsed = SettingsPatch.safeParse(patch);
       if (!parsed.success) throw new RoomError("invalid");
       const next: QuizSettings = { ...current, ...parsed.data };
-      // On ne garde que les thèmes existants (dédoublonnés).
-      const known = new Set(bank.themes().map((t) => t.id));
-      next.themes = [...new Set(next.themes)].filter((t) => known.has(t));
+      // On ne garde que les tags existants (dédoublonnés) ; un tag ne peut pas être à la fois
+      // inclus et exclu : la dernière modification l'emporte.
+      const clean = (list: string[]) => [...new Set(list)].filter((t) => bank.hasTag(t));
+      next.includeTags = clean(next.includeTags);
+      next.excludeTags = clean(next.excludeTags);
+      if (parsed.data.excludeTags) {
+        next.includeTags = next.includeTags.filter((t) => !next.excludeTags.includes(t));
+      } else {
+        next.excludeTags = next.excludeTags.filter((t) => !next.includeTags.includes(t));
+      }
       return next;
     },
 
     create(host, settings, memory) {
       const played = (memory.get(PLAYED_KEY) as Set<string> | undefined) ?? new Set<string>();
-      const questions = bank.pick(settings.themes, settings.questionCount, played);
+      const questions = bank.pick(settings, settings.questionCount, played);
       if (questions.length === 0) throw new RoomError("no_questions");
 
       // Mémorise les questions posées pour ne pas les reproposer aux prochaines parties.
@@ -66,7 +74,14 @@ export function createQuizModule({ bank, mediaBaseUrl, timings }: QuizModuleOpti
       while (played.size > PLAYED_MEMORY) played.delete(played.values().next().value!);
       memory.set(PLAYED_KEY, played);
 
-      return new QuizGame(host, settings, questions, mediaUrl, timings ?? DEFAULT_TIMINGS);
+      return new QuizGame(
+        host,
+        settings,
+        questions,
+        mediaUrl,
+        (id) => bank.tagName(id),
+        timings ?? DEFAULT_TIMINGS,
+      );
     },
   };
 }

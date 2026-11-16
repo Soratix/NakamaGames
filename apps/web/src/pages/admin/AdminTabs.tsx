@@ -7,6 +7,7 @@ const TABS = [
   { to: "/admin/questions", label: "Questions" },
   { to: "/admin/fiches", label: "Fiches" },
   { to: "/admin/categories", label: "Catégories" },
+  { to: "/admin/tags", label: "Tags" },
 ];
 
 /** Onglets de l'administration du quiz. */

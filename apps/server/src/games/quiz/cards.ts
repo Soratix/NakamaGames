@@ -9,7 +9,7 @@ import {
   type CategoryPrompt,
 } from "@nakamagames/shared";
 import type { QuizCardRow, QuizCategoryRow } from "../../db/schema";
-import { slugify, type QuizQuestion } from "./bank";
+import type { QuizQuestion } from "./bank";
 
 // Fiches : une image + les réponses de chaque « question type » de sa catégorie.
 // Chaque fiche génère une question par question type renseignée.
@@ -90,11 +90,9 @@ export function validateCategory(
 
 const CardSchema = z.object({
   categoryId: z.uuid({ error: "catégorie manquante" }),
-  theme: z
-    .string({ error: "thème manquant" })
-    .trim()
-    .min(1, "thème manquant")
-    .max(QUESTION_LIMITS.theme),
+  tagIds: z
+    .array(z.uuid(), { error: "tags invalides" })
+    .max(QUESTION_LIMITS.tags, `${QUESTION_LIMITS.tags} tags maximum`),
   image: z.string({ error: "image obligatoire" }).regex(IMAGE_PATH, "image obligatoire"),
   credit: z.string().trim().max(QUESTION_LIMITS.credit).nullish(),
   answers: z.record(z.string(), z.array(z.string().max(QUESTION_LIMITS.answer * 2)), {
@@ -106,6 +104,7 @@ const CardSchema = z.object({
 export function validateCard(
   raw: unknown,
   category: Pick<QuizCategoryRow, "prompts"> | undefined,
+  isKnownTag: (id: string) => boolean,
 ): { ok: true; value: CardInput } | { ok: false; reason: string } {
   const parsed = CardSchema.safeParse(raw);
   if (!parsed.success) {
@@ -124,7 +123,7 @@ export function validateCard(
     ok: true,
     value: {
       categoryId: parsed.data.categoryId,
-      theme: parsed.data.theme,
+      tagIds: [...new Set(parsed.data.tagIds)].filter(isKnownTag),
       image: parsed.data.image,
       credit: parsed.data.credit || null,
       answers,
@@ -139,8 +138,7 @@ export function cardToQuestions(card: QuizCardRow, category: QuizCategoryRow): Q
   const reveal = filled.map((p) => card.answers[p.id]![0]!).join(" — ");
   return filled.map((p) => ({
     id: `card:${card.id}:${p.id}`,
-    themeId: slugify(card.theme),
-    themeName: card.theme,
+    tags: card.tagIds,
     prompt: p.text,
     answers: card.answers[p.id]!,
     image: card.image,

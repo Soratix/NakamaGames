@@ -2,7 +2,7 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { QuestionBank, parseCsv } from "./bank";
+import { QuestionBank, parseCsv, parseQuestionDir } from "./bank";
 
 describe("parseCsv", () => {
   it("gère le séparateur « ; », les guillemets et les retours à la ligne", () => {
@@ -21,7 +21,7 @@ describe("parseCsv", () => {
   });
 });
 
-describe("QuestionBank.load", () => {
+describe("lecture des fichiers de questions", () => {
   let dir: string;
 
   beforeAll(async () => {
@@ -29,9 +29,9 @@ describe("QuestionBank.load", () => {
     await writeFile(
       path.join(dir, "geo.csv"),
       [
-        "Thème;Question;Réponses;Image;Crédit",
+        "Tags;Question;Réponses;Image;Crédit",
         "Géographie;Capitale de l'Australie ?;Canberra;;",
-        "Géographie;Quel est ce monument ?;Tour Eiffel|La tour Eiffel;quiz/aB3dE5fG7hJ9kL.webp;Photo X, CC BY 4.0",
+        "Géographie|Histoire;Quel est ce monument ?;Tour Eiffel|La tour Eiffel;quiz/aB3dE5fG7hJ9kL.webp;Photo X, CC BY 4.0",
         "Géographie;Sans réponse ?;;;",
         "Géographie;Mauvaise image ?;Oui;tour-eiffel.jpg;",
       ].join("\n"),
@@ -51,41 +51,90 @@ describe("QuestionBank.load", () => {
 
   afterAll(() => rm(dir, { recursive: true, force: true }));
 
-  it("charge CSV et JSON, et rapporte les lignes invalides sans planter", async () => {
-    const { bank, report } = await QuestionBank.load(dir);
-    expect(report.files).toBe(3);
-    expect(bank.size).toBe(3);
-    expect(report.errors).toHaveLength(4);
-    expect(report.errors.join("\n")).toMatch(/geo\.csv:4 .*réponse/);
-    expect(report.errors.join("\n")).toMatch(/geo\.csv:5 .*image/);
-    expect(report.errors.join("\n")).toMatch(/sci-1.*double/);
-    expect(report.errors.join("\n")).toMatch(/casse\.json : JSON invalide/);
+  it("lit CSV et JSON (tags multiples, ancien en-tête « theme »), rapporte les lignes invalides", async () => {
+    const { questions, errors, files } = await parseQuestionDir(dir);
+    expect(files).toBe(3);
+    expect(questions).toHaveLength(3);
+    expect(errors).toHaveLength(4);
+    const report = errors.join("\n");
+    expect(report).toMatch(/geo\.csv:4 .*réponse/);
+    expect(report).toMatch(/geo\.csv:5 .*image/);
+    expect(report).toMatch(/sci-1.*double/);
+    expect(report).toMatch(/casse\.json : JSON invalide/);
 
-    expect(bank.themes()).toEqual([
-      { id: "geographie", name: "Géographie", count: 2 },
-      { id: "sciences", name: "Sciences", count: 1 },
-    ]);
-    const eiffel = bank.pick(["geographie"], 10, new Set()).find((q) => q.image);
-    expect(eiffel).toMatchObject({
+    expect(questions.find((q) => q.image)).toMatchObject({
+      tagNames: ["Géographie", "Histoire"],
       // « La tour Eiffel » = « Tour Eiffel » une fois l'article retiré : doublon supprimé.
       answers: ["Tour Eiffel"],
       image: "quiz/aB3dE5fG7hJ9kL.webp",
       credit: "Photo X, CC BY 4.0",
     });
-  });
-
-  it("évite les questions déjà jouées tant que possible", async () => {
-    const { bank } = await QuestionBank.load(dir);
-    const all = bank.pick([], 10, new Set());
-    const played = new Set(all.slice(0, 2).map((q) => q.id));
-    const next = bank.pick([], 1, played);
-    expect(played.has(next[0]!.id)).toBe(false);
+    expect(questions.find((q) => q.prompt === "Symbole de l'or ?")?.tagNames).toEqual(["Sciences"]);
   });
 
   // Garde-fou CI : une question invalide dans le dépôt fait échouer les tests (et bloque le déploiement).
   it("tous les fichiers de questions du dépôt sont valides", async () => {
-    const { bank, report } = await QuestionBank.load(path.resolve("content/quiz"));
-    expect(report.errors, report.errors.join("\n")).toEqual([]);
-    expect(bank.size).toBeGreaterThan(0);
+    const { questions, errors } = await parseQuestionDir(path.resolve("content/quiz"));
+    expect(errors, errors.join("\n")).toEqual([]);
+    expect(questions.length).toBeGreaterThan(0);
+  });
+});
+
+describe("QuestionBank : filtre de tags", () => {
+  const tags = [
+    { id: "manga", name: "Manga" },
+    { id: "film", name: "Film" },
+    { id: "sport", name: "Sport" },
+  ];
+  const q = (id: string, ...t: string[]) => ({
+    id,
+    tags: t,
+    prompt: id,
+    answers: ["x"],
+    image: null,
+    credit: null,
+  });
+  const bank = new QuestionBank(
+    [
+      q("naruto", "manga"),
+      q("akira", "manga", "film"),
+      q("titanic", "film"),
+      q("foot", "sport"),
+      q("libre"),
+    ],
+    tags,
+  );
+  const ids = (include: string[], exclude: string[]) =>
+    bank
+      .pick({ includeTags: include, excludeTags: exclude }, 10, new Set())
+      .map((x) => x.id)
+      .sort();
+
+  it("sans filtre : toutes les questions, y compris sans tag", () => {
+    expect(ids([], [])).toEqual(["akira", "foot", "libre", "naruto", "titanic"]);
+  });
+
+  it("inclus : au moins un tag inclus", () => {
+    expect(ids(["manga"], [])).toEqual(["akira", "naruto"]);
+    expect(ids(["manga", "sport"], [])).toEqual(["akira", "foot", "naruto"]);
+  });
+
+  it("exclus : aucune question portant un tag exclu, même si elle a un tag inclus", () => {
+    expect(ids(["manga"], ["film"])).toEqual(["naruto"]);
+    expect(ids([], ["sport"])).toEqual(["akira", "libre", "naruto", "titanic"]);
+  });
+
+  it("compte les questions par tag et pour un filtre", () => {
+    expect(bank.tags()).toEqual([
+      { id: "film", name: "Film", count: 2 },
+      { id: "manga", name: "Manga", count: 2 },
+      { id: "sport", name: "Sport", count: 1 },
+    ]);
+    expect(bank.count({ includeTags: ["manga"], excludeTags: ["film"] })).toBe(1);
+  });
+
+  it("évite les questions déjà jouées tant que possible", () => {
+    const played = new Set(["naruto", "akira", "titanic", "foot"]);
+    expect(bank.pick({ includeTags: [], excludeTags: [] }, 1, played)[0]?.id).toBe("libre");
   });
 });

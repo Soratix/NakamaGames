@@ -7,8 +7,7 @@ import { createQuizModule } from "./module";
 
 const q = (n: number, answer: string, image: string | null = null): QuizQuestion => ({
   id: `q${n}`,
-  themeId: n % 2 ? "geo" : "sci",
-  themeName: n % 2 ? "Géo" : "Sciences",
+  tags: n % 2 ? ["geo"] : ["sci"],
   prompt: `Question ${n} ?`,
   answers: [answer],
   image,
@@ -45,11 +44,13 @@ describe("partie de quiz", () => {
   beforeEach(() => {
     vi.useFakeTimers();
     messages = [];
-    const bank = new QuestionBank([
-      q(1, "Canberra", "quiz/abcdefgh1234.webp"),
-      q(2, "Au"),
-      q(3, "Loire"),
-    ]);
+    const bank = new QuestionBank(
+      [q(1, "Canberra", "quiz/abcdefgh1234.webp"), q(2, "Au"), q(3, "Loire")],
+      [
+        { id: "geo", name: "Géo" },
+        { id: "sci", name: "Sciences" },
+      ],
+    );
     manager = new RoomManager({
       games: new Map([
         [
@@ -88,9 +89,12 @@ describe("partie de quiz", () => {
   it("valide les réglages et refuse de les changer en cours de partie", () => {
     expect(() => manager.updateGameSettings("host", { questionCount: 999 })).toThrow("invalid");
     expect(() => manager.updateGameSettings("host", { pirate: true })).toThrow("invalid");
-    manager.updateGameSettings("host", { themes: ["geo", "inconnu", "geo"] });
-    expect(room.gameSettings.themes).toEqual(["geo"]);
-    manager.updateGameSettings("host", { themes: [] });
+    manager.updateGameSettings("host", { includeTags: ["geo", "inconnu", "geo"] });
+    expect(room.gameSettings.includeTags).toEqual(["geo"]);
+    // Exclure un tag inclus le retire des inclus (un tag n'est jamais les deux à la fois).
+    manager.updateGameSettings("host", { excludeTags: ["geo"] });
+    expect(room.gameSettings).toMatchObject({ includeTags: [], excludeTags: ["geo"] });
+    manager.updateGameSettings("host", { excludeTags: [] });
     manager.startGame("host");
     expect(() => manager.updateGameSettings("host", { scoring: "fixed" })).toThrow("game_running");
   });

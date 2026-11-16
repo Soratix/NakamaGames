@@ -2,6 +2,7 @@ import type {
   AdminCard,
   AdminCardList,
   AdminCategory,
+  AdminTag,
   CardInput,
   CategoryInput,
   AdminQuestion,
@@ -83,6 +84,13 @@ export const adminApi = {
       ? call<AdminCard>("PUT", `/api/admin/quiz/cards/${id}`, c)
       : call<AdminCard>("POST", "/api/admin/quiz/cards", c),
   removeCard: (id: string) => call<void>("DELETE", `/api/admin/quiz/cards/${id}`),
+
+  tags: () => call<{ tags: AdminTag[] }>("GET", "/api/admin/quiz/tags"),
+  saveTag: (id: string | null, name: string) =>
+    id
+      ? call<AdminTag>("PUT", `/api/admin/quiz/tags/${id}`, { name })
+      : call<AdminTag>("POST", "/api/admin/quiz/tags", { name }),
+  removeTag: (id: string) => call<void>("DELETE", `/api/admin/quiz/tags/${id}`),
 };
 
 /** Lien de connexion : navigation complète vers le serveur, qui redirige vers Discord. */

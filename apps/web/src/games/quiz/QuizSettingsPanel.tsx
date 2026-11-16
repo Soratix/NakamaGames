@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import type { QuizSettings, QuizTheme } from "@nakamagames/shared";
+import type { QuizSettings, QuizTag } from "@nakamagames/shared";
 
 const QUESTION_COUNTS = [5, 10, 15, 20, 25, 30, 40, 50];
 const DURATIONS = [10, 15, 20, 30, 45, 60];
@@ -14,30 +14,51 @@ export function QuizSettingsPanel({
   editable: boolean;
   onChange: (patch: Partial<QuizSettings>) => void;
 }) {
-  const [themes, setThemes] = useState<QuizTheme[] | null>(null);
+  const [tags, setTags] = useState<QuizTag[] | null>(null);
+  const [available, setAvailable] = useState<number | null>(null);
 
   useEffect(() => {
     let active = true;
-    fetch("/api/games/quiz/themes")
-      .then((r) => (r.ok ? r.json() : { themes: [] }))
-      .then((d: { themes: QuizTheme[] }) => active && setThemes(d.themes))
-      .catch(() => active && setThemes([]));
+    fetch("/api/games/quiz/tags")
+      .then((r) => (r.ok ? r.json() : { tags: [] }))
+      .then((d: { tags: QuizTag[] }) => active && setTags(d.tags))
+      .catch(() => active && setTags([]));
     return () => {
       active = false;
     };
   }, []);
 
-  const allThemes = settings.themes.length === 0;
-  const available = themes
-    ?.filter((t) => allThemes || settings.themes.includes(t.id))
-    .reduce((sum, t) => sum + t.count, 0);
+  // Nombre de questions jouables avec le filtre actuel (calculé par le serveur).
+  const include = settings.includeTags.join(",");
+  const exclude = settings.excludeTags.join(",");
+  useEffect(() => {
+    let active = true;
+    const query = new URLSearchParams({ include, exclude });
+    fetch(`/api/games/quiz/count?${query}`)
+      .then((r) => (r.ok ? r.json() : { count: null }))
+      .then((d: { count: number | null }) => active && setAvailable(d.count))
+      .catch(() => active && setAvailable(null));
+    return () => {
+      active = false;
+    };
+  }, [include, exclude]);
 
-  function toggleTheme(id: string) {
-    if (!themes) return;
-    const current = allThemes ? themes.map((t) => t.id) : settings.themes;
-    const next = current.includes(id) ? current.filter((t) => t !== id) : [...current, id];
-    // Tout coché (ou rien) = tous les thèmes.
-    onChange({ themes: next.length === themes.length || next.length === 0 ? [] : next });
+  type TagState = "neutral" | "include" | "exclude";
+  const stateOf = (id: string): TagState =>
+    settings.includeTags.includes(id)
+      ? "include"
+      : settings.excludeTags.includes(id)
+        ? "exclude"
+        : "neutral";
+
+  /** Clic : indifférent → inclus → exclu → indifférent. */
+  function cycleTag(id: string) {
+    const next = { neutral: "include", include: "exclude", exclude: "neutral" }[stateOf(id)];
+    const includeTags = settings.includeTags.filter((t) => t !== id);
+    const excludeTags = settings.excludeTags.filter((t) => t !== id);
+    if (next === "include") includeTags.push(id);
+    if (next === "exclude") excludeTags.push(id);
+    onChange({ includeTags, excludeTags });
   }
 
   const select =
@@ -117,39 +138,55 @@ export function QuizSettingsPanel({
       </p>
 
       <div className="flex flex-col gap-2">
-        <span className="text-sm">
-          Thèmes{" "}
-          <span className="text-xs text-zinc-400">
-            {allThemes ? "(tous)" : ""}
-            {available !== undefined && ` · ${available} question(s) disponible(s)`}
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
+          <span className="text-sm">Tags</span>
+          <span className={`text-xs ${available === 0 ? "text-red-400" : "text-zinc-400"}`}>
+            {available === null ? "" : `${available} question(s) disponible(s)`}
+            {available !== null && available < settings.questionCount && available > 0
+              ? " — la partie sera plus courte"
+              : ""}
           </span>
-        </span>
-        {themes === null ? (
+        </div>
+        {tags === null ? (
           <p className="text-xs text-zinc-500">Chargement…</p>
-        ) : themes.length === 0 ? (
-          <p className="text-xs text-red-400">Aucune question n'est encore disponible.</p>
+        ) : tags.length === 0 ? (
+          <p className="text-xs text-zinc-500">
+            Aucun tag utilisé pour l'instant : toutes les questions sortent.
+          </p>
         ) : (
-          <div className="flex flex-wrap gap-2">
-            {themes.map((t) => {
-              const active = allThemes || settings.themes.includes(t.id);
-              return (
-                <button
-                  key={t.id}
-                  type="button"
-                  disabled={!editable}
-                  aria-pressed={active}
-                  onClick={() => toggleTheme(t.id)}
-                  className={`rounded-full border px-3 py-1 text-xs transition disabled:cursor-default ${
-                    active
-                      ? "border-violet-500 bg-violet-600/30 text-violet-100"
-                      : "border-zinc-700 text-zinc-400 hover:border-zinc-500"
-                  }`}
-                >
-                  {t.name} <span className="opacity-60">{t.count}</span>
-                </button>
-              );
-            })}
-          </div>
+          <>
+            <div className="flex flex-wrap gap-2">
+              {tags.map((t) => {
+                const state = stateOf(t.id);
+                return (
+                  <button
+                    key={t.id}
+                    type="button"
+                    disabled={!editable}
+                    onClick={() => cycleTag(t.id)}
+                    aria-label={`${t.name} : ${{ neutral: "indifférent", include: "inclus", exclude: "exclu" }[state]}`}
+                    className={`rounded-full border px-3 py-1 text-xs transition disabled:cursor-default ${
+                      state === "include"
+                        ? "border-emerald-500 bg-emerald-600/25 text-emerald-100"
+                        : state === "exclude"
+                          ? "border-red-600 bg-red-900/30 text-red-200 line-through"
+                          : "border-zinc-700 text-zinc-400 hover:border-zinc-500"
+                    }`}
+                  >
+                    {state === "include" ? "✓ " : state === "exclude" ? "✕ " : ""}
+                    {t.name} <span className="opacity-60">{t.count}</span>
+                  </button>
+                );
+              })}
+            </div>
+            <p className="text-xs text-zinc-500">
+              {editable ? "Clic : indifférent → ✓ inclus → ✕ exclu. " : ""}
+              {settings.includeTags.length === 0
+                ? "Aucun tag inclus : toutes les questions sortent"
+                : "Seules les questions portant au moins un tag ✓ sortent"}
+              {settings.excludeTags.length > 0 ? ", sauf celles qui portent un tag ✕." : "."}
+            </p>
+          </>
         )}
       </div>
     </section>

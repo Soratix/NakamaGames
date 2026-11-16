@@ -31,23 +31,28 @@ export const sessions = pgTable(
   ],
 );
 
+// Tags (Manga, Film, Géographie…) : liste gérée depuis l'administration. Questions et fiches
+// en portent plusieurs ; l'hôte d'une partie inclut ou exclut des tags.
+export const quizTags = pgTable("quiz_tags", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  name: text("name").notNull().unique(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
 // Questions du quiz, gérées depuis la page d'administration.
-export const quizQuestions = pgTable(
-  "quiz_questions",
-  {
-    id: uuid("id").primaryKey().defaultRandom(),
-    theme: text("theme").notNull(),
-    prompt: text("prompt").notNull(),
-    /** Réponses acceptées ; la première est affichée à la révélation. */
-    answers: text("answers").array().notNull(),
-    /** Chemin sur le serveur de médias (« quiz/xxxx.webp »). */
-    image: text("image"),
-    credit: text("credit"),
-    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
-    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
-  },
-  (t) => [index("quiz_questions_theme_idx").on(t.theme)],
-);
+export const quizQuestions = pgTable("quiz_questions", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  /** Identifiants des tags (quiz_tags.id). */
+  tagIds: uuid("tag_ids").array().notNull().default([]),
+  prompt: text("prompt").notNull(),
+  /** Réponses acceptées ; la première est affichée à la révélation. */
+  answers: text("answers").array().notNull(),
+  /** Chemin sur le serveur de médias (« quiz/xxxx.webp »). */
+  image: text("image"),
+  credit: text("credit"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
 
 // Catégories de fiches : chacune définit ses questions types
 // (ex. Personnage → « Comment s'appelle ce personnage ? », « De quelle œuvre vient-il ? »).
@@ -68,7 +73,8 @@ export const quizCards = pgTable(
     categoryId: uuid("category_id")
       .notNull()
       .references(() => quizCategories.id, { onDelete: "restrict" }),
-    theme: text("theme").notNull(),
+    /** Identifiants des tags (quiz_tags.id). */
+    tagIds: uuid("tag_ids").array().notNull().default([]),
     image: text("image").notNull(),
     credit: text("credit"),
     /** Réponses acceptées par question type : { [idPrompt]: ["Izuku Midoriya", "Deku"] }. */
@@ -76,13 +82,11 @@ export const quizCards = pgTable(
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [
-    index("quiz_cards_category_idx").on(t.categoryId),
-    index("quiz_cards_theme_idx").on(t.theme),
-  ],
+  (t) => [index("quiz_cards_category_idx").on(t.categoryId)],
 );
 
 export type User = typeof users.$inferSelect;
+export type QuizTagRow = typeof quizTags.$inferSelect;
 export type QuizCategoryRow = typeof quizCategories.$inferSelect;
 export type QuizCardRow = typeof quizCards.$inferSelect;
 export type Session = typeof sessions.$inferSelect;

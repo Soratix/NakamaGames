@@ -1,25 +1,34 @@
 import { useState, type FormEvent } from "react";
-import { QUESTION_LIMITS, type AdminQuestion, type QuestionInput } from "@nakamagames/shared";
+import {
+  QUESTION_LIMITS,
+  type AdminQuestion,
+  type AdminTag,
+  type QuestionInput,
+} from "@nakamagames/shared";
 import { adminApi } from "../../api";
 import { AnswersInput } from "./AnswersInput";
 import { ImageField } from "./ImageField";
+import { TagPicker } from "./TagPicker";
 
 /** Formulaire de création / modification d'une question. */
 export function QuestionEditor({
   question,
-  themes,
-  defaultTheme,
+  tags,
+  defaultTags,
+  onTagCreated,
   onSaved,
   onCancel,
 }: {
   /** null = nouvelle question. */
   question: AdminQuestion | null;
-  themes: string[];
-  defaultTheme: string;
+  tags: AdminTag[];
+  /** Tags pré-cochés pour une nouvelle question (ceux de la précédente). */
+  defaultTags: string[];
+  onTagCreated: (tag: AdminTag) => void;
   onSaved: (saved: AdminQuestion, createAnother: boolean) => void;
   onCancel: () => void;
 }) {
-  const [theme, setTheme] = useState(question?.theme ?? defaultTheme);
+  const [tagIds, setTagIds] = useState<string[]>(question?.tagIds ?? defaultTags);
   const [prompt, setPrompt] = useState(question?.prompt ?? "");
   const [answers, setAnswers] = useState<string[]>(question?.answers ?? []);
   const [image, setImage] = useState<{ image: string; url: string } | null>(
@@ -29,12 +38,12 @@ export function QuestionEditor({
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const valid = theme.trim().length > 0 && prompt.trim().length >= 3 && answers.length > 0;
+  const valid = tagIds.length > 0 && prompt.trim().length >= 3 && answers.length > 0;
 
   async function save(createAnother: boolean) {
     if (!valid || saving) return;
     const input: QuestionInput = {
-      theme: theme.trim(),
+      tagIds,
       prompt: prompt.trim(),
       answers,
       image: image?.image ?? null,
@@ -73,23 +82,10 @@ export function QuestionEditor({
       </h2>
 
       <div className={field}>
-        <label htmlFor="q-theme" className={label}>
-          Thème
-        </label>
-        <input
-          id="q-theme"
-          list="q-themes"
-          value={theme}
-          onChange={(e) => setTheme(e.target.value)}
-          maxLength={QUESTION_LIMITS.theme}
-          placeholder="ex. Manga, Géographie…"
-          className={input}
-        />
-        <datalist id="q-themes">
-          {themes.map((t) => (
-            <option key={t} value={t} />
-          ))}
-        </datalist>
+        <span className={label}>
+          Tags <span className="font-normal text-zinc-500">(au moins un)</span>
+        </span>
+        <TagPicker tags={tags} value={tagIds} onChange={setTagIds} onTagCreated={onTagCreated} />
       </div>
 
       <div className={field}>

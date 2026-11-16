@@ -1,5 +1,5 @@
 import type { FastifyInstance } from "fastify";
-import type { AdminCategory } from "@nakamagames/shared";
+import { QUESTION_LIMITS, type AdminCategory, type AdminTag } from "@nakamagames/shared";
 import type { AppContext } from "../context";
 import { validateCard, validateCategory } from "../games/quiz/cards";
 
@@ -66,7 +66,7 @@ export async function cardRoutes(admin: FastifyInstance, ctx: AppContext) {
       typeof categoryId === "string" && UUID.test(categoryId)
         ? await quiz.getCategory(categoryId)
         : undefined;
-    const result = validateCard(body, category);
+    const result = validateCard(body, category, (t) => quiz.bank.hasTag(t));
     if (!result.ok) return { status: 400, body: { error: result.reason } };
     const saved = await quiz.saveCard(id, result.value);
     if (!saved) return { status: 404, body: { error: "introuvable" } };
@@ -86,6 +86,54 @@ export async function cardRoutes(admin: FastifyInstance, ctx: AppContext) {
 
   admin.delete<{ Params: { id: string } }>("/api/admin/quiz/cards/:id", async (request, reply) => {
     if (!UUID.test(request.params.id) || !(await quiz.removeCard(request.params.id))) {
+      return reply.code(404).send({ error: "introuvable" });
+    }
+    return reply.code(204).send();
+  });
+}
+
+/** Tags (liste gérée par les admins ; les questions et fiches en portent plusieurs). */
+export async function tagRoutes(admin: FastifyInstance, ctx: AppContext) {
+  const quiz = ctx.quiz;
+  const TagName = (body: unknown) => {
+    const name = (body as { name?: unknown } | null)?.name;
+    if (typeof name !== "string") return null;
+    const clean = name.replace(/\s+/g, " ").trim();
+    return clean.length >= 1 && clean.length <= QUESTION_LIMITS.tag ? clean : null;
+  };
+
+  admin.get("/api/admin/quiz/tags", async (): Promise<{ tags: AdminTag[] }> => ({
+    tags: await quiz.listTags(),
+  }));
+
+  const save = async (id: string | null, body: unknown) => {
+    const name = TagName(body);
+    if (!name) {
+      return {
+        status: 400,
+        body: { error: `Nom de tag : 1 à ${QUESTION_LIMITS.tag} caractères.` },
+      };
+    }
+    const saved = await quiz.saveTag(id, name);
+    if (saved === null) return { status: 409, body: { error: "Ce tag existe déjà." } };
+    if (!saved) return { status: 404, body: { error: "introuvable" } };
+    const tag = (await quiz.listTags()).find((t) => t.id === saved.id);
+    return { status: id ? 200 : 201, body: tag };
+  };
+
+  admin.post("/api/admin/quiz/tags", async (request, reply) => {
+    const res = await save(null, request.body);
+    return reply.code(res.status).send(res.body);
+  });
+
+  admin.put<{ Params: { id: string } }>("/api/admin/quiz/tags/:id", async (request, reply) => {
+    if (!UUID.test(request.params.id)) return reply.code(404).send({ error: "introuvable" });
+    const res = await save(request.params.id, request.body);
+    return reply.code(res.status).send(res.body);
+  });
+
+  admin.delete<{ Params: { id: string } }>("/api/admin/quiz/tags/:id", async (request, reply) => {
+    if (!UUID.test(request.params.id) || !(await quiz.removeTag(request.params.id))) {
       return reply.code(404).send({ error: "introuvable" });
     }
     return reply.code(204).send();

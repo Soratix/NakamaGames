@@ -13,8 +13,8 @@ identifiants séparés par des virgules), puis redémarrer le serveur.
 
 ## Créer une question
 
-- **Thème** : libre, avec suggestions des thèmes existants (ex. `Manga`). Les hôtes filtrent
-  les thèmes dans les réglages de partie.
+- **Tags** : un ou plusieurs, choisis dans la liste (onglet **Tags**) ; « + nouveau tag »
+  en crée un sans quitter le formulaire. Au moins un tag est demandé.
 - **Question** : l'intitulé (500 caractères max).
 - **Image** (facultative) : cliquer, glisser-déposer ou coller (Ctrl+V). Elle est convertie en
   WebP (1280 px max, métadonnées retirées) et reçoit un nom aléatoire. Renseigner le **crédit**
@@ -24,6 +24,20 @@ identifiants séparés par des virgules), puis redémarrer le serveur.
 - **Tester une réponse** : tape ce qu'un joueur écrirait pour voir si elle serait acceptée.
 
 Les modifications sont prises en compte immédiatement pour les parties suivantes.
+
+## Tags (onglet « Tags »)
+
+Liste de départ : Manga, Anime, Film, Série, Jeu vidéo, Dessin animé, BD / Comics, Géographie,
+Histoire, Sciences, Littérature, Art, Musique, Sport, Cuisine, Animaux, Marques. On peut en
+ajouter, en renommer, en supprimer (le tag est alors retiré des questions et fiches qui le
+portent ; elles restent jouables).
+
+**En partie**, l'hôte clique sur chaque tag : indifférent → ✓ inclus → ✕ exclu.
+
+- Aucun tag inclus : toutes les questions sortent, sauf celles qui portent un tag exclu.
+- Des tags inclus : seules les questions portant au moins un tag inclus sortent, toujours sauf
+  celles qui portent un tag exclu (ex. inclure Manga + Anime, exclure Sport).
+- Le nombre de questions disponibles s'affiche en direct ; seuls les tags utilisés sont proposés.
 
 ## Fiches (onglet « Fiches »)
 
@@ -40,7 +54,7 @@ génère automatiquement une question par question type renseignée. Exemple, ca
   évidente) ; le nombre de questions affiché dans les réglages en tient compte.
 - À la révélation, toute la fiche s'affiche : « Izuku Midoriya — My Hero Academia ».
 - Une question type laissée vide ne génère simplement pas de question.
-- **Saisie en série** : « Enregistrer et en ajouter une autre » garde la catégorie et le thème.
+- **Saisie en série** : « Enregistrer et en ajouter une autre » garde la catégorie et les tags.
 - Une réponse tapée sans appuyer sur Entrée est conservée en quittant le champ.
 
 ### Catégories (onglet « Catégories »)
@@ -66,24 +80,23 @@ sigles, titres alternatifs, et les nombres en lettres (`11|onze`).
 
 - **Exporter CSV** : toutes les questions dans un fichier ouvrable avec Excel / Google Sheets
   (pratique comme sauvegarde ou pour retoucher en masse).
-- **Importer CSV / JSON** : ajoute les questions du fichier ; celles déjà présentes (même thème
-  et même intitulé) sont ignorées, les lignes invalides sont listées avec la raison.
+- **Importer CSV / JSON** : ajoute les questions du fichier ; celles déjà présentes (même intitulé) sont ignorées, les lignes invalides sont listées avec la raison.
 
 Format CSV (séparateur `;` ou `,`, encodage UTF-8) :
 
 ```csv
-theme;question;reponses;image;credit
+tags;question;reponses;image;credit
 Géographie;Quelle est la capitale de l'Australie ?;Canberra;;
 Manga;De quel anime est tiré ce personnage ?;My Hero Academia|MHA|Boku no Hero Academia;;
 ```
 
-`reponses` : réponses séparées par `|`. `image` : chemin d'une image déjà envoyée
+`tags` : noms des tags séparés par `|` (créés automatiquement s'ils n'existent pas ; l'ancien en-tête `theme` est accepté). `reponses` : réponses séparées par `|`. `image` : chemin d'une image déjà envoyée
 (`quiz/xxxx.webp`, tel qu'exporté) — pour une nouvelle image, utiliser le formulaire.
 
 Format JSON :
 
 ```json
-{ "theme": "Sciences", "questions": [{ "question": "Symbole de l'or ?", "answers": ["Au"] }] }
+{ "tags": "Sciences", "questions": [{ "question": "Symbole de l'or ?", "answers": ["Au"] }] }
 ```
 
 ## Questions d'exemple

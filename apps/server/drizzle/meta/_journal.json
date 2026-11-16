@@ -22,6 +22,20 @@
       "when": 1794822306882,
       "tag": "0002_quiz_cards",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1794823751240,
+      "tag": "0003_quiz_tags",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1794823752061,
+      "tag": "0004_drop_quiz_themes",
+      "breakpoints": true
     }
   ]
 }

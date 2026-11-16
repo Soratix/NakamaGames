@@ -44,7 +44,9 @@ export function QuizPlay({
       <div className="flex items-center justify-between text-sm text-zinc-400">
         <span>
           Question <strong className="text-zinc-100">{game.index + 1}</strong> / {game.total}
-          {game.question && <> · {game.question.theme}</>}
+          {game.question && game.question.tags.length > 0 && (
+            <> · {game.question.tags.join(", ")}</>
+          )}
         </span>
         {isHost &&
           (confirmStop ? (
