@@ -2,6 +2,8 @@ import path from "node:path";
 import { dbConnection, loadConfig } from "./config";
 import { QuestionBank } from "./games/quiz/bank";
 import { createQuizModule } from "./games/quiz/module";
+import { QuizService } from "./games/quiz/service";
+import { FtpMediaStore, LocalMediaStore } from "./media/store";
 import { createDatabase, runMigrations } from "./db/client";
 import { SessionStore } from "./auth/sessions";
 import { buildApp } from "./app";
@@ -24,10 +26,36 @@ try {
   process.exit(1);
 }
 
-// Questions du quiz (content/quiz/*.csv|json). Les lignes invalides sont signalées et ignorées.
-const { bank: quizBank, report } = await QuestionBank.load(path.resolve("content/quiz"));
-
 const database = createDatabase(conn);
+
+// Stockage des images : FTP vers OVH si configuré, sinon sur le serveur lui-même.
+const media =
+  config.MEDIA_FTP_HOST && config.MEDIA_FTP_USER && config.MEDIA_FTP_PASSWORD
+    ? new FtpMediaStore({
+        host: config.MEDIA_FTP_HOST,
+        user: config.MEDIA_FTP_USER,
+        password: config.MEDIA_FTP_PASSWORD,
+        dir: config.MEDIA_FTP_DIR,
+        secure: config.MEDIA_FTP_SECURE,
+        publicBase: config.MEDIA_BASE_URL,
+      })
+    : new LocalMediaStore(config.MEDIA_LOCAL_DIR);
+
+// Questions du quiz : en base. Au tout premier démarrage (table vide), import des fichiers
+// d'exemple de content/quiz pour avoir de quoi jouer.
+const quizBank = new QuestionBank();
+const quiz = new QuizService(database.db, quizBank, media);
+const startupNotes: string[] = [];
+if ((await quiz.count()) === 0) {
+  const { bank: seed, report } = await QuestionBank.load(path.resolve("content/quiz"));
+  const { imported } = await quiz.importMany(
+    seed.pick([], seed.size, new Set()).map(({ id: _id, themeId: _t, ...q }) => q),
+  );
+  startupNotes.push(`quiz : base vide, ${imported} question(s) d'exemple importée(s)`);
+  startupNotes.push(...report.errors.map((e) => `quiz : ${e}`));
+}
+await quiz.reload();
+
 const ctx: AppContext = {
   config,
   db: database.db,
@@ -39,17 +67,17 @@ const ctx: AppContext = {
   },
   rooms: new RoomManager({
     games: new Map([
-      ["quiz", createQuizModule({ bank: quizBank, mediaBaseUrl: config.MEDIA_BASE_URL })],
+      ["quiz", createQuizModule({ bank: quizBank, mediaBaseUrl: media.publicBase })],
     ]),
   }),
-  quizBank,
+  quiz,
 };
 
 const app = await buildApp(ctx);
+for (const note of startupNotes) app.log.info(note);
 app.log.info(
-  `quiz : ${report.questions} question(s) chargée(s) depuis ${report.files} fichier(s), ${quizBank.themes().length} thème(s)`,
+  `quiz : ${quizBank.size} question(s), ${quizBank.themes().length} thème(s) ; images : ${media.kind === "ftp" ? `FTP → ${media.publicBase}` : `locales (${config.MEDIA_LOCAL_DIR})`} ; ${config.ADMIN_DISCORD_IDS.length} admin(s)`,
 );
-for (const error of report.errors) app.log.warn(`quiz : ${error}`);
 const io = createRealtime(app, ctx);
 
 // Ménage horaire des sessions expirées.

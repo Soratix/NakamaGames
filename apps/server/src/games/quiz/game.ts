@@ -13,7 +13,7 @@ import {
 import { z } from "zod";
 import { RoomError } from "../../rooms/room";
 import type { GameHost, GameInstance } from "../types";
-import { isCorrectAnswer, revealsAnswer } from "./answers";
+import { isCorrectAnswer, revealsAnswer } from "@nakamagames/shared";
 import type { QuizQuestion } from "./bank";
 
 export interface QuizTimings {

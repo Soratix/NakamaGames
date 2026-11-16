@@ -16,7 +16,7 @@ export async function roomRoutes(app: FastifyInstance, ctx: AppContext) {
 
   /** Thèmes du quiz (pour les réglages de partie). */
   app.get("/api/games/quiz/themes", async (): Promise<{ themes: QuizTheme[] }> => ({
-    themes: ctx.quizBank.themes(),
+    themes: ctx.quiz.bank.themes(),
   }));
 
   /** Aperçu d'un salon avant de le rejoindre (lien d'invitation). */

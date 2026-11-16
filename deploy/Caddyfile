@@ -23,7 +23,7 @@
 		Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=()"
 		# Politique de sécurité du contenu : rien ne se charge hors du site, sauf les avatars Discord
 		# et les images des jeux. Bloque l'injection de scripts tiers.
-		Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: https://cdn.discordapp.com {$MEDIA_ORIGIN:https://media.soratix.fr}; connect-src 'self'; font-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
+		Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob: https://cdn.discordapp.com {$MEDIA_ORIGIN:https://media.soratix.fr}; connect-src 'self'; font-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
 		-Server
 	}
 

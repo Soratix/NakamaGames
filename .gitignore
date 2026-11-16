@@ -44,3 +44,6 @@ coverage/
 .DS_Store
 Thumbs.db
 desktop.ini
+
+# Images stockées localement (repli sans FTP)
+apps/server/data/

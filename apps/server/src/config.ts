@@ -14,8 +14,33 @@ const EnvSchema = z.object({
     .default("http://localhost:5173")
     .transform((u) => u.replace(/\/+$/, "")),
   LOG_LEVEL: z.enum(["fatal", "error", "warn", "info", "debug", "trace"]).default("info"),
-  /** Serveur des images des jeux (OVH Perso). */
+  /** Serveur des images des jeux (OVH Perso) — utilisé quand l'envoi FTP est configuré. */
   MEDIA_BASE_URL: z.url().default("https://media.soratix.fr"),
+
+  // Envoi des images par FTP vers OVH. Sans MEDIA_FTP_HOST, les images sont gardées sur le
+  // serveur lui-même (dossier MEDIA_LOCAL_DIR) et servies par /api/media/…
+  MEDIA_FTP_HOST: z.string().optional(),
+  MEDIA_FTP_USER: z.string().optional(),
+  MEDIA_FTP_PASSWORD: z.string().optional(),
+  /** Dossier de destination sur l'hébergement (celui servi par media.soratix.fr). */
+  MEDIA_FTP_DIR: z.string().default("media"),
+  /** FTPS (FTP chiffré par TLS) : à garder activé si l'hébergeur le permet. */
+  MEDIA_FTP_SECURE: z
+    .enum(["true", "false"])
+    .default("true")
+    .transform((v) => v === "true"),
+  MEDIA_LOCAL_DIR: z.string().default("data/media"),
+
+  /** Identifiants Discord des administrateurs (séparés par des virgules). */
+  ADMIN_DISCORD_IDS: z
+    .string()
+    .default("")
+    .transform((s) =>
+      s
+        .split(",")
+        .map((id) => id.trim())
+        .filter((id) => /^\d+$/.test(id)),
+    ),
 
   // Connexion PostgreSQL : mêmes variables que le conteneur Postgres (pas d'URL à encoder).
   POSTGRES_HOST: z.string().default("localhost"),

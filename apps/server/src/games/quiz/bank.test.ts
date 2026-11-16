@@ -67,7 +67,8 @@ describe("QuestionBank.load", () => {
     ]);
     const eiffel = bank.pick(["geographie"], 10, new Set()).find((q) => q.image);
     expect(eiffel).toMatchObject({
-      answers: ["Tour Eiffel", "La tour Eiffel"],
+      // « La tour Eiffel » = « Tour Eiffel » une fois l'article retiré : doublon supprimé.
+      answers: ["Tour Eiffel"],
       image: "quiz/aB3dE5fG7hJ9kL.webp",
       credit: "Photo X, CC BY 4.0",
     });

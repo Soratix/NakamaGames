@@ -3,7 +3,7 @@ import { readdir, readFile } from "node:fs/promises";
 import path from "node:path";
 import { z } from "zod";
 import type { QuizTheme } from "@nakamagames/shared";
-import { normalizeAnswer } from "./answers";
+import { normalizeAnswer } from "@nakamagames/shared";
 
 // Banque de questions du quiz, chargée au démarrage depuis content/quiz/*.csv et *.json.
 // Format documenté dans docs/quiz-questions.md.
@@ -155,11 +155,74 @@ function jsonToRaw(text: string, file: string, errors: string[]): Array<[number,
   });
 }
 
+/** Valide une question (formulaire, import ou fichier). Renvoie la question ou les raisons du refus. */
+export function validateQuestion(
+  raw: unknown,
+): { ok: true; value: Omit<QuizQuestion, "id"> & { id?: string } } | { ok: false; reason: string } {
+  const parsed = RawQuestion.safeParse(raw);
+  if (!parsed.success) {
+    return { ok: false, reason: parsed.error.issues.map((i) => i.message).join(", ") };
+  }
+  const q = parsed.data;
+  return {
+    ok: true,
+    value: {
+      id: q.id,
+      themeId: slugify(q.theme),
+      themeName: q.theme,
+      prompt: q.question,
+      // Dédoublonnage (« MHA » et « mha » ne servent à rien deux fois), en gardant la
+      // première écriture : c'est elle qui est affichée à la révélation.
+      answers: q.answers.filter(
+        (a, i) => q.answers.findIndex((b) => normalizeAnswer(b) === normalizeAnswer(a)) === i,
+      ),
+      image: q.image ?? null,
+      credit: q.credit ?? null,
+    },
+  };
+}
+
+/** Lit un fichier CSV ou JSON de questions ; les lignes invalides sont rapportées, pas levées. */
+export function parseQuestionFile(
+  file: string,
+  text: string,
+): { questions: QuizQuestion[]; errors: string[] } {
+  const errors: string[] = [];
+  const questions: QuizQuestion[] = [];
+  const raws = file.toLowerCase().endsWith(".json")
+    ? jsonToRaw(text, file, errors)
+    : csvToRaw(text, file, errors);
+  const ids = new Set<string>();
+  for (const [line, raw] of raws) {
+    const result = validateQuestion(raw);
+    if (!result.ok) {
+      errors.push(`${file}:${line} ignorée — ${result.reason}`);
+      continue;
+    }
+    const q = result.value;
+    const id =
+      q.id ??
+      "auto-" + createHash("sha1").update(`${q.themeId}|${q.prompt}`).digest("hex").slice(0, 12);
+    if (ids.has(id)) {
+      errors.push(`${file}:${line} ignorée — identifiant « ${id} » en double`);
+      continue;
+    }
+    ids.add(id);
+    questions.push({ ...q, id });
+  }
+  return { questions, errors };
+}
+
 export class QuestionBank {
-  private readonly byId = new Map<string, QuizQuestion>();
+  private byId = new Map<string, QuizQuestion>();
 
   constructor(questions: QuizQuestion[] = []) {
-    for (const q of questions) this.byId.set(q.id, q);
+    this.replaceAll(questions);
+  }
+
+  /** Remplace tout le contenu (rechargement après une modification dans l'administration). */
+  replaceAll(questions: QuizQuestion[]) {
+    this.byId = new Map(questions.map((q) => [q.id, q]));
   }
 
   get size() {
@@ -211,36 +274,15 @@ export class QuestionBank {
     const ids = new Set<string>();
     for (const file of entries) {
       const text = await readFile(path.join(dir, file), "utf8");
-      const raws = file.toLowerCase().endsWith(".csv")
-        ? csvToRaw(text, file, errors)
-        : jsonToRaw(text, file, errors);
-      for (const [line, raw] of raws) {
-        const parsed = RawQuestion.safeParse(raw);
-        if (!parsed.success) {
-          const reason = parsed.error.issues.map((i) => i.message).join(", ");
-          errors.push(`${file}:${line} ignorée — ${reason}`);
+      const parsed = parseQuestionFile(file, text);
+      errors.push(...parsed.errors);
+      for (const q of parsed.questions) {
+        if (ids.has(q.id)) {
+          errors.push(`${file} : identifiant « ${q.id} » en double (déjà dans un autre fichier)`);
           continue;
         }
-        const q = parsed.data;
-        const themeId = slugify(q.theme);
-        const id =
-          q.id ??
-          "auto-" +
-            createHash("sha1").update(`${themeId}|${q.question}`).digest("hex").slice(0, 12);
-        if (ids.has(id)) {
-          errors.push(`${file}:${line} ignorée — identifiant « ${id} » en double`);
-          continue;
-        }
-        ids.add(id);
-        questions.push({
-          id,
-          themeId,
-          themeName: q.theme,
-          prompt: q.question,
-          answers: q.answers,
-          image: q.image ?? null,
-          credit: q.credit ?? null,
-        });
+        ids.add(q.id);
+        questions.push(q);
       }
     }
     return {

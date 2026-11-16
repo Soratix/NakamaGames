@@ -7,6 +7,7 @@ import { SESSION_COOKIE } from "./auth/sessions";
 import { authRoutes, setSessionCookie } from "./auth/routes";
 import { userRoutes } from "./users/routes";
 import { roomRoutes } from "./rooms/routes";
+import { adminRoutes } from "./admin/routes";
 import { isAllowedOrigin } from "./http/security";
 
 declare module "fastify" {
@@ -66,6 +67,7 @@ export async function buildApp(ctx: AppContext) {
   await app.register(async (scope) => authRoutes(scope, ctx));
   await app.register(async (scope) => userRoutes(scope, ctx));
   await app.register(async (scope) => roomRoutes(scope, ctx));
+  await app.register(async (scope) => adminRoutes(scope, ctx));
 
   return app;
 }

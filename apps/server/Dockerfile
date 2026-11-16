@@ -41,6 +41,9 @@ COPY --from=build /out/content ./content
 ARG APP_VERSION=dev
 ENV APP_VERSION=${APP_VERSION}
 
+# Dossier inscriptible pour les images stockées localement (volume Docker en production).
+RUN mkdir -p /app/data/media && chown -R node:node /app/data
+
 # Pas de root dans le conteneur.
 USER node
 EXPOSE 3000

@@ -31,5 +31,24 @@ export const sessions = pgTable(
   ],
 );
 
+// Questions du quiz, gérées depuis la page d'administration.
+export const quizQuestions = pgTable(
+  "quiz_questions",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    theme: text("theme").notNull(),
+    prompt: text("prompt").notNull(),
+    /** Réponses acceptées ; la première est affichée à la révélation. */
+    answers: text("answers").array().notNull(),
+    /** Chemin sur le serveur de médias (« quiz/xxxx.webp »). */
+    image: text("image"),
+    credit: text("credit"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("quiz_questions_theme_idx").on(t.theme)],
+);
+
 export type User = typeof users.$inferSelect;
 export type Session = typeof sessions.$inferSelect;
+export type QuizQuestionRow = typeof quizQuestions.$inferSelect;

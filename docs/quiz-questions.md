@@ -1,74 +1,69 @@
-# Questions du quiz : format et ajout
+# Questions du quiz
 
-Les questions sont des fichiers dans [`apps/server/content/quiz/`](../apps/server/content/quiz/),
-au format **CSV** (Excel, Google Sheets, LibreOffice) ou **JSON**. Tous les fichiers `.csv` et
-`.json` du dossier sont chargés au démarrage du serveur.
+Les questions sont stockées en base de données et se gèrent depuis la page **Questions**
+du site (`/admin/questions`), visible uniquement par les administrateurs.
 
-Le fichier `exemples.csv` contient 10 questions de démonstration : remplace-le ou supprime-le
-quand tu as tes propres questions.
+## Devenir administrateur
 
-## Format CSV (le plus simple)
+Mettre son identifiant Discord dans la variable `ADMIN_DISCORD_IDS` du `.env` (plusieurs
+identifiants séparés par des virgules), puis redémarrer le serveur.
 
-Une ligne d'en-tête, puis une question par ligne. Séparateur `;` (Excel en français) ou `,`.
+> Discord → Paramètres → Avancés → **Mode développeur**, puis clic droit sur son profil →
+> **Copier l'identifiant de l'utilisateur**.
 
-| Colonne    | Obligatoire | Contenu                                                                          |
-| ---------- | ----------- | -------------------------------------------------------------------------------- |
-| `theme`    | oui         | Nom du thème, tel qu'affiché (ex. `Géographie`). Les thèmes se créent seuls.     |
-| `question` | oui         | L'intitulé (500 caractères max).                                                 |
-| `reponses` | oui         | Réponses acceptées, séparées par `\|` (ex. `Victor Hugo\|Hugo`).                 |
-| `image`    | non         | Image de la question : `quiz/nom-aleatoire.webp` (voir [médias](media.md)).      |
-| `credit`   | non         | Auteur / source / licence de l'image (obligatoire si licence CC BY ou CC BY-SA). |
-| `id`       | non         | Identifiant stable (lettres, chiffres, `-`, `_`). Généré sinon.                  |
+## Créer une question
 
-Exemple :
+- **Thème** : libre, avec suggestions des thèmes existants (ex. `Manga`). Les hôtes filtrent
+  les thèmes dans les réglages de partie.
+- **Question** : l'intitulé (500 caractères max).
+- **Image** (facultative) : cliquer, glisser-déposer ou coller (Ctrl+V). Elle est convertie en
+  WebP (1280 px max, métadonnées retirées) et reçoit un nom aléatoire. Renseigner le **crédit**
+  pour une image sous licence CC BY / CC BY-SA.
+- **Réponses acceptées** : autant que nécessaire (ex. `My Hero Academia`, `MHA`,
+  `Boku no Hero Academia`). La réponse marquée ★ est celle affichée à la révélation.
+- **Tester une réponse** : tape ce qu'un joueur écrirait pour voir si elle serait acceptée.
+
+Les modifications sont prises en compte immédiatement pour les parties suivantes.
+
+## Comment les réponses sont comparées
+
+Le joueur tape librement ; sa réponse est acceptée si elle correspond à l'une des réponses
+listées, en ignorant :
+
+- les majuscules, les accents, la ponctuation et les espaces (`saint exupery` = `Saint-Exupéry`) ;
+- l'article de tête : le, la, les, l', un, une, des, du, de, d', the, a, an ;
+- les fautes de frappe : aucune jusqu'à 3 lettres, 1 jusqu'à 5, 2 jusqu'à 10, 3 au-delà ;
+- **sauf pour les nombres**, qui doivent être exacts (`1789` ≠ `1798`).
+
+Inutile donc d'ajouter les variantes d'accents ou de majuscules : ajoute plutôt les surnoms,
+sigles, titres alternatifs, et les nombres en lettres (`11|onze`).
+
+## Import / export en masse
+
+- **Exporter CSV** : toutes les questions dans un fichier ouvrable avec Excel / Google Sheets
+  (pratique comme sauvegarde ou pour retoucher en masse).
+- **Importer CSV / JSON** : ajoute les questions du fichier ; celles déjà présentes (même thème
+  et même intitulé) sont ignorées, les lignes invalides sont listées avec la raison.
+
+Format CSV (séparateur `;` ou `,`, encodage UTF-8) :
 
 ```csv
 theme;question;reponses;image;credit
 Géographie;Quelle est la capitale de l'Australie ?;Canberra;;
-Littérature;Qui a écrit « Les Misérables » ?;Victor Hugo|Hugo;;
-Monuments;Quel est ce monument ?;Tour Eiffel;quiz/k3J9xQ2mP8vL.webp;Photo : J. Dupont, CC BY 4.0
+Manga;De quel anime est tiré ce personnage ?;My Hero Academia|MHA|Boku no Hero Academia;;
 ```
 
-Depuis un tableur : **Fichier → Télécharger / Enregistrer sous → CSV**, en UTF-8.
+`reponses` : réponses séparées par `|`. `image` : chemin d'une image déjà envoyée
+(`quiz/xxxx.webp`, tel qu'exporté) — pour une nouvelle image, utiliser le formulaire.
 
-## Format JSON
+Format JSON :
 
 ```json
-{
-  "theme": "Sciences",
-  "questions": [
-    { "question": "Symbole chimique de l'or ?", "answers": ["Au"] },
-    { "question": "Planète rouge ?", "answers": "Mars", "theme": "Astronomie" }
-  ]
-}
+{ "theme": "Sciences", "questions": [{ "question": "Symbole de l'or ?", "answers": ["Au"] }] }
 ```
 
-`theme` peut être donné pour tout le fichier et/ou par question ; `answers` est une liste ou
-une chaîne séparée par `|`. Champs facultatifs : `id`, `image`, `credit`.
+## Questions d'exemple
 
-## Comment les réponses sont comparées
-
-Le joueur tape librement ; la réponse est acceptée si elle correspond à l'une des réponses
-listées, en ignorant :
-
-- les majuscules, les accents, la ponctuation et les espaces (`saint exupery` = `Saint-Exupéry`) ;
-- l'article de tête : le, la, les, l', un, une, des, du, de, d', the, a, an (`miserables` = `Les Misérables`) ;
-- les fautes de frappe : aucune jusqu'à 3 lettres, 1 jusqu'à 5, 2 jusqu'à 10, 3 au-delà ;
-- **sauf pour les nombres**, qui doivent être exacts (`1789` ≠ `1798`).
-
-Conseils :
-
-- Ajoute les variantes courantes : nom complet et nom court (`Victor Hugo|Hugo`), nombre en
-  chiffres et en lettres (`11|onze`), sigles (`CO2|Dioxyde de carbone`).
-- Évite les réponses très courtes et ambiguës (2–3 lettres) : aucune faute n'y est tolérée.
-- La **première** réponse listée est celle affichée à la révélation.
-- Les images doivent être libres de droits ou t'appartenir : renseigne `credit`.
-
-## Ajouter des questions
-
-1. Modifier ou ajouter un fichier dans `apps/server/content/quiz/`.
-2. Tester en local : `pnpm dev` — le serveur affiche au démarrage le nombre de questions
-   chargées et **chaque ligne ignorée avec la raison** (ex. `geo.csv:12 ignorée — au moins une
-réponse attendue`).
-3. `git commit` + `git push` : la CI vérifie que tous les fichiers sont valides, puis publie
-   l'image ; déployer avec `deploy.sh`.
+Au tout premier démarrage (base vide), les fichiers de `apps/server/content/quiz/` sont
+importés automatiquement (10 questions « Exemples »). Supprime-les depuis la page quand tu as
+les tiennes.

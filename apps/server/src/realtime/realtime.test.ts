@@ -20,6 +20,8 @@ import type { SessionStore } from "../auth/sessions";
 import { RoomManager } from "../rooms/manager";
 import { QuestionBank } from "../games/quiz/bank";
 import { createQuizModule } from "../games/quiz/module";
+import { QuizService } from "../games/quiz/service";
+import { LocalMediaStore } from "../media/store";
 import { createRealtime } from "./index";
 
 type Client = Socket<ServerToClientEvents, ClientToServerEvents>;
@@ -84,7 +86,7 @@ beforeAll(async () => {
         ],
       ]),
     }),
-    quizBank,
+    quiz: new QuizService({} as AppContext["db"], quizBank, new LocalMediaStore("unused")),
   };
   const app = await buildApp(ctx);
   const ioServer = createRealtime(app, ctx);

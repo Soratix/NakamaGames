@@ -47,7 +47,17 @@ services:
       DISCORD_CLIENT_ID: ${DISCORD_CLIENT_ID:?à définir dans .env}
       DISCORD_CLIENT_SECRET: ${DISCORD_CLIENT_SECRET:?à définir dans .env}
       SESSION_SECRET: ${SESSION_SECRET:?à définir dans .env}
+      # Administrateurs (page de gestion des questions) : identifiants Discord séparés par « , ».
+      ADMIN_DISCORD_IDS: ${ADMIN_DISCORD_IDS:-}
+      # Envoi des images par FTP vers OVH (facultatif : sans hôte, images gardées sur le VPS).
+      MEDIA_FTP_HOST: ${MEDIA_FTP_HOST:-}
+      MEDIA_FTP_USER: ${MEDIA_FTP_USER:-}
+      MEDIA_FTP_PASSWORD: ${MEDIA_FTP_PASSWORD:-}
+      MEDIA_FTP_DIR: ${MEDIA_FTP_DIR:-media}
+      MEDIA_FTP_SECURE: ${MEDIA_FTP_SECURE:-true}
       NODE_OPTIONS: --max-old-space-size=256
+    volumes:
+      - media:/app/data # images stockées localement (si pas de FTP)
     ports:
       # Accessible uniquement depuis le VPS lui-même (par Caddy) : jamais exposé sur Internet.
       - "127.0.0.1:3000:3000"
@@ -84,3 +94,4 @@ volumes:
   pgdata:
   caddy_data:
   caddy_config:
+  media:

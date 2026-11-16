@@ -1,23 +1,69 @@
-import type { MeResponse } from "@nakamagames/shared";
+import type {
+  AdminQuestion,
+  AdminQuestionList,
+  ImageUploadResult,
+  ImportResult,
+  MeResponse,
+  QuestionInput,
+} from "@nakamagames/shared";
 
 // Petites fonctions d'appel à l'API. Les cookies de session (même origine) partent automatiquement.
 
 export class ApiError extends Error {
-  constructor(public readonly status: number) {
-    super(`Erreur API ${status}`);
+  constructor(
+    public readonly status: number,
+    message = `Erreur ${status}`,
+  ) {
+    super(message);
   }
 }
 
-async function request(method: string, path: string): Promise<Response> {
-  const res = await fetch(path, { method, headers: { Accept: "application/json" } });
-  if (!res.ok) throw new ApiError(res.status);
-  return res;
+/** Appel JSON ; en cas d'erreur, le message renvoyé par le serveur est conservé. */
+async function call<T>(method: string, path: string, body?: unknown | FormData): Promise<T> {
+  const isForm = body instanceof FormData;
+  const res = await fetch(path, {
+    method,
+    headers: {
+      Accept: "application/json",
+      ...(body !== undefined && !isForm && { "Content-Type": "application/json" }),
+    },
+    body: body === undefined ? undefined : isForm ? body : JSON.stringify(body),
+  });
+  if (!res.ok) {
+    let message = `Erreur ${res.status}`;
+    try {
+      message = ((await res.json()) as { error?: string }).error ?? message;
+    } catch {
+      // Réponse non JSON : message générique.
+    }
+    throw new ApiError(res.status, message);
+  }
+  return (res.status === 204 ? undefined : await res.json()) as T;
+}
+
+function fileForm(file: File): FormData {
+  const form = new FormData();
+  form.append("file", file);
+  return form;
 }
 
 export const api = {
-  me: async (): Promise<MeResponse> => (await request("GET", "/api/auth/me")).json(),
-  logout: async () => void (await request("POST", "/api/auth/logout")),
-  deleteAccount: async () => void (await request("DELETE", "/api/me")),
+  me: () => call<MeResponse>("GET", "/api/auth/me"),
+  logout: () => call<void>("POST", "/api/auth/logout"),
+  deleteAccount: () => call<void>("DELETE", "/api/me"),
+};
+
+/** Administration des questions du quiz (réservée aux admins côté serveur). */
+export const adminApi = {
+  list: () => call<AdminQuestionList>("GET", "/api/admin/quiz/questions"),
+  create: (q: QuestionInput) => call<AdminQuestion>("POST", "/api/admin/quiz/questions", q),
+  update: (id: string, q: QuestionInput) =>
+    call<AdminQuestion>("PUT", `/api/admin/quiz/questions/${id}`, q),
+  remove: (id: string) => call<void>("DELETE", `/api/admin/quiz/questions/${id}`),
+  uploadImage: (file: File) =>
+    call<ImageUploadResult>("POST", "/api/admin/quiz/images", fileForm(file)),
+  importFile: (file: File) => call<ImportResult>("POST", "/api/admin/quiz/import", fileForm(file)),
+  exportUrl: "/api/admin/quiz/export",
 };
 
 /** Lien de connexion : navigation complète vers le serveur, qui redirige vers Discord. */

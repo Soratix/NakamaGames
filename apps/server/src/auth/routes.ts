@@ -3,6 +3,7 @@ import type { FastifyInstance, FastifyReply } from "fastify";
 import type { MeResponse } from "@nakamagames/shared";
 import type { AppContext } from "../context";
 import { safeRedirectPath } from "../http/security";
+import { isAdmin } from "../admin/routes";
 import { toPublicUser, upsertDiscordUser } from "../users/repository";
 import { buildAuthorizeUrl, exchangeCode, fetchDiscordUser, revokeToken } from "./discord";
 import { SESSION_COOKIE } from "./sessions";
@@ -96,7 +97,10 @@ export async function authRoutes(app: FastifyInstance, ctx: AppContext) {
   );
 
   app.get("/api/auth/me", async (request): Promise<MeResponse> => {
-    return { user: request.user ? toPublicUser(request.user) : null };
+    return {
+      user: request.user ? toPublicUser(request.user) : null,
+      isAdmin: isAdmin(ctx, request),
+    };
   });
 
   app.post("/api/auth/logout", async (request, reply) => {

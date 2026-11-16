@@ -13,6 +13,8 @@ export interface PublicUser {
 /** Réponse de GET /api/auth/me */
 export interface MeResponse {
   user: PublicUser | null;
+  /** Accès à l'administration (gestion des questions). */
+  isAdmin: boolean;
 }
 
 const DISCORD_CDN = "https://cdn.discordapp.com";

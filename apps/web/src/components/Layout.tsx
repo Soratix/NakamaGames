@@ -4,7 +4,7 @@ import { useSocketState } from "../realtime/socketStore";
 import { DiscordLoginButton } from "./DiscordLoginButton";
 
 export function Layout() {
-  const { user } = useAuth();
+  const { user, isAdmin } = useAuth();
   const { currentRoom } = useSocketState();
   const { pathname } = useLocation();
   // L'accueil affiche déjà un grand bouton de connexion : inutile de le doubler dans l'en-tête.
@@ -23,14 +23,26 @@ export function Layout() {
           </Link>
 
           {user === undefined ? null : user ? (
-            <Link
-              to="/compte"
-              className="flex items-center gap-2 rounded-full py-1 pr-3 pl-1 transition hover:bg-zinc-800"
-              aria-label="Mon compte"
-            >
-              <img src={user.avatarUrl} alt="" className="size-8 rounded-full" />
-              <span className="max-w-[10rem] truncate text-sm font-medium">{user.displayName}</span>
-            </Link>
+            <div className="flex items-center gap-2">
+              {isAdmin && (
+                <Link
+                  to="/admin/questions"
+                  className="rounded-lg px-3 py-1.5 text-sm text-zinc-300 transition hover:bg-zinc-800 hover:text-white"
+                >
+                  Questions
+                </Link>
+              )}
+              <Link
+                to="/compte"
+                className="flex items-center gap-2 rounded-full py-1 pr-3 pl-1 transition hover:bg-zinc-800"
+                aria-label="Mon compte"
+              >
+                <img src={user.avatarUrl} alt="" className="size-8 rounded-full" />
+                <span className="hidden max-w-[10rem] truncate text-sm font-medium sm:inline">
+                  {user.displayName}
+                </span>
+              </Link>
+            </div>
           ) : isHome ? null : (
             <DiscordLoginButton />
           )}

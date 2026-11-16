@@ -2,6 +2,8 @@
 // types de l'API, constantes et catalogue des jeux.
 // Le paquet n'est pas compilé à part : Vite (front) et tsup/tsx (serveur) lisent directement le TypeScript.
 
+export * from "./admin";
+export * from "./answers";
 export * from "./games";
 export * from "./quiz";
 export * from "./realtime";
