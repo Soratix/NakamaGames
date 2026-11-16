@@ -1,0 +1,104 @@
+// Types et règles du quiz partagés entre serveur et client.
+
+export type QuizScoring = "speed" | "fixed";
+
+export interface QuizSettings {
+  questionCount: number;
+  /** Secondes par question. */
+  timePerQuestion: number;
+  /**
+   * speed : le 1er à trouver gagne QUIZ_POINTS_MAX, puis les points baissent jusqu'à
+   * QUIZ_POINTS_MIN à la fin du chrono. fixed : toute bonne réponse vaut QUIZ_POINTS_MAX.
+   */
+  scoring: QuizScoring;
+  /** Affiche à tous les mauvaises propositions des joueurs, en direct. */
+  showGuesses: boolean;
+  /** Identifiants de thèmes ; vide = tous les thèmes. */
+  themes: string[];
+}
+
+export const QUIZ_LIMITS = {
+  questionCount: { min: 3, max: 50 },
+  timePerQuestion: { min: 10, max: 60 },
+} as const;
+
+export const QUIZ_POINTS_MAX = 100;
+export const QUIZ_POINTS_MIN = 50;
+export const QUIZ_COUNTDOWN_MS = 3000;
+export const QUIZ_REVEAL_MS = 5000;
+export const QUIZ_ANSWER_MAX = 100;
+
+export const DEFAULT_QUIZ_SETTINGS: QuizSettings = {
+  questionCount: 15,
+  timePerQuestion: 20,
+  scoring: "speed",
+  showGuesses: false,
+  themes: [],
+};
+
+/**
+ * Points d'une bonne réponse en mode « speed ».
+ * Le 1er à trouver gagne le maximum ; ensuite décroissance linéaire jusqu'au minimum à la fin
+ * du chrono, étalée sur le temps qui restait au moment de la 1re bonne réponse.
+ */
+export function quizSpeedPoints(firstFoundAt: number | null, endsAt: number, now: number): number {
+  if (firstFoundAt === null || now <= firstFoundAt) return QUIZ_POINTS_MAX;
+  const window = endsAt - firstFoundAt;
+  if (window <= 0) return QUIZ_POINTS_MIN;
+  const ratio = Math.min(1, (now - firstFoundAt) / window);
+  return Math.round(QUIZ_POINTS_MAX - (QUIZ_POINTS_MAX - QUIZ_POINTS_MIN) * ratio);
+}
+
+export interface QuizTheme {
+  id: string;
+  name: string;
+  count: number;
+}
+
+export type QuizPhase = "countdown" | "question" | "reveal" | "results";
+
+export interface QuizScore {
+  playerId: string;
+  score: number;
+  /** A trouvé la question en cours. */
+  found: boolean;
+  /** Points gagnés sur la question en cours (null si pas trouvé). */
+  points: number | null;
+}
+
+export interface QuizGuess {
+  id: number;
+  playerId: string;
+  displayName: string;
+  text: string;
+}
+
+export interface QuizSnapshot {
+  gameId: "quiz";
+  phase: QuizPhase;
+  /** Index de la question courante (0 = première). */
+  index: number;
+  total: number;
+  /** Fin de la phase en cours, en heure du serveur (ms). */
+  endsAt: number;
+  durationMs: number;
+  /** Présente pendant « question » et « reveal » uniquement. */
+  question: { prompt: string; imageUrl: string | null; theme: string } | null;
+  /** Bonnes réponses : uniquement pendant « reveal » et « results ». */
+  answer: string | null;
+  /** Classement (score décroissant). */
+  scores: QuizScore[];
+  /** Mauvaises propositions (si l'option est activée), question en cours. */
+  guesses: QuizGuess[];
+  /** Premier à avoir trouvé la question en cours. */
+  firstFoundBy: string | null;
+}
+
+/** Action envoyée par un joueur pendant la partie. */
+export type QuizAction = { type: "answer"; text: string };
+
+/** Réponse du serveur à une proposition. */
+export interface QuizAnswerResult {
+  correct: boolean;
+  points?: number;
+}

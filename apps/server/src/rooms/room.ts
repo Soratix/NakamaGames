@@ -1,15 +1,19 @@
 import { randomUUID } from "node:crypto";
 import {
+  DEFAULT_QUIZ_SETTINGS,
   ROOM_PLAYERS_MAX,
   ROOM_PLAYERS_MIN,
   type ChatMessage,
   type GameId,
+  type GameSettings,
   type RoomErrorCode,
   type RoomPlayer,
   type RoomSettings,
   type RoomState,
   type RoomStatus,
 } from "@nakamagames/shared";
+
+import type { GameInstance } from "../games/types";
 
 const CHAT_HISTORY = 50;
 
@@ -35,6 +39,12 @@ export class Room {
   hostId: string;
   settings: RoomSettings;
   status: RoomStatus = "lobby";
+  /** Réglages de la partie (propres au jeu du salon). */
+  gameSettings: GameSettings = { ...DEFAULT_QUIZ_SETTINGS, themes: [] };
+  /** Partie en cours, ou terminée (résultats affichés) ; null avant la première partie. */
+  game: GameInstance | null = null;
+  /** Mémoire du jeu d'une partie à l'autre (ex. questions déjà posées). */
+  readonly memory = new Map<string, unknown>();
   /** Ordre d'insertion = ordre d'arrivée (sert au choix du nouvel hôte). */
   private readonly players = new Map<string, RoomPlayer>();
   private readonly banned = new Set<string>();
@@ -175,6 +185,11 @@ export class Room {
     return [...this.chat];
   }
 
+  /** Joueurs dans l'ordre d'arrivée (copies). */
+  playerList(): RoomPlayer[] {
+    return [...this.players.values()].map((p) => ({ ...p }));
+  }
+
   toState(): RoomState {
     return {
       code: this.code,
@@ -182,7 +197,8 @@ export class Room {
       hostId: this.hostId,
       status: this.status,
       ...this.settings,
-      players: [...this.players.values()].map((p) => ({ ...p })),
+      gameSettings: { ...this.gameSettings, themes: [...this.gameSettings.themes] },
+      players: this.playerList(),
     };
   }
 }

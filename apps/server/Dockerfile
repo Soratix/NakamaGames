@@ -35,6 +35,8 @@ COPY --from=build /out/package.json ./
 COPY --from=build /out/node_modules ./node_modules
 COPY --from=build /out/dist ./dist
 COPY --from=build /out/drizzle ./drizzle
+# Questions du quiz (fichiers CSV/JSON versionnés dans le dépôt).
+COPY --from=build /out/content ./content
 
 ARG APP_VERSION=dev
 ENV APP_VERSION=${APP_VERSION}

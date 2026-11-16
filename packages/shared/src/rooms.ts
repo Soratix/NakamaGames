@@ -1,4 +1,5 @@
 import type { GameId } from "./games";
+import type { QuizSettings } from "./quiz";
 
 // --- Codes de salon ---
 // Sans I, O, 0, 1 pour éviter les confusions quand on dicte le code.
@@ -48,6 +49,8 @@ export interface RoomState extends RoomSettings {
   gameId: GameId;
   hostId: string;
   status: RoomStatus;
+  /** Réglages de la partie (propres au jeu), modifiables par l'hôte entre deux parties. */
+  gameSettings: QuizSettings;
   /** Dans l'ordre d'arrivée. */
   players: RoomPlayer[];
 }
@@ -92,7 +95,11 @@ export type RoomErrorCode =
   | "not_host"
   | "not_in_room"
   | "rate_limited"
-  | "too_many_rooms";
+  | "too_many_rooms"
+  | "game_running"
+  | "no_game"
+  | "no_questions"
+  | "spoiler";
 
 export const ROOM_ERROR_MESSAGES: Record<RoomErrorCode, string> = {
   invalid: "Requête invalide.",
@@ -104,6 +111,10 @@ export const ROOM_ERROR_MESSAGES: Record<RoomErrorCode, string> = {
   not_in_room: "Tu n'es pas dans ce salon.",
   rate_limited: "Doucement ! Réessaie dans quelques secondes.",
   too_many_rooms: "Trop de salons ouverts en ce moment, réessaie plus tard.",
+  game_running: "Impossible pendant une partie.",
+  no_game: "Aucune partie en cours.",
+  no_questions: "Aucune question disponible pour ces thèmes.",
+  spoiler: "Message bloqué : il contient la réponse 😉",
 };
 
 export type RoomLeftReason = "kicked" | "replaced";

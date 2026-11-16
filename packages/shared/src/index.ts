@@ -3,6 +3,7 @@
 // Le paquet n'est pas compilé à part : Vite (front) et tsup/tsx (serveur) lisent directement le TypeScript.
 
 export * from "./games";
+export * from "./quiz";
 export * from "./realtime";
 export * from "./rooms";
 export * from "./user";

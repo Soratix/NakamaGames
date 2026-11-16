@@ -90,6 +90,14 @@ export function createRealtime(app: FastifyInstance, ctx: AppContext) {
   rooms.setEvents({
     changed: (room) => io.to(channel(room.code)).emit("room:state", room.toState()),
     message: (room, message) => io.to(channel(room.code)).emit("chat:message", message),
+    // Vue personnalisée par joueur (chacun voit si lui-même a trouvé, etc.).
+    gameChanged: (room) => {
+      for (const player of room.playerList()) {
+        const socketId = playerSockets.get(player.id);
+        const socket = socketId ? io.sockets.sockets.get(socketId) : undefined;
+        socket?.emit("game:state", room.game ? room.game.snapshotFor(player.id) : null);
+      }
+    },
   });
 
   // Identification à la connexion : cookie de session (compte) ou jeton d'invité.
@@ -205,7 +213,12 @@ export function createRealtime(app: FastifyInstance, ctx: AppContext) {
         room.assertCanJoin(identity.id);
         attach(socket, identity.id, code);
         rooms.join(code, identity);
-        return { state: room.toState(), you: identity.id, chat: room.chatHistory() };
+        return {
+          state: room.toState(),
+          you: identity.id,
+          chat: room.chatHistory(),
+          game: room.game ? room.game.snapshotFor(identity.id) : null,
+        };
       }),
     );
 
@@ -252,6 +265,7 @@ export function createRealtime(app: FastifyInstance, ctx: AppContext) {
         if (!room || !player) throw new RoomError("not_in_room");
         const { text } = ChatPayload.parse(payload);
         if (!chatLimiter.allow(playerId)) throw new RoomError("rate_limited");
+        if (!rooms.allowChat(room, playerId, text)) throw new RoomError("spoiler");
         const message = room.addChat({
           kind: "player",
           playerId,
@@ -261,6 +275,32 @@ export function createRealtime(app: FastifyInstance, ctx: AppContext) {
         io.to(channel(room.code)).emit("chat:message", message);
         return {};
       }),
+    );
+
+    // --- Parties ---
+    socket.on("game:settings", (payload, ack) =>
+      handle(socket, ack, () => {
+        rooms.updateGameSettings(requirePlayer(socket), payload);
+        return {};
+      }),
+    );
+
+    socket.on("game:start", (ack) =>
+      handle(socket, ack, () => {
+        rooms.startGame(requirePlayer(socket));
+        return {};
+      }),
+    );
+
+    socket.on("game:stop", (ack) =>
+      handle(socket, ack, () => {
+        rooms.stopGame(requirePlayer(socket));
+        return {};
+      }),
+    );
+
+    socket.on("game:action", (payload, ack) =>
+      handle(socket, ack, () => rooms.gameAction(requirePlayer(socket), payload)),
     );
 
     socket.on("disconnect", () => {

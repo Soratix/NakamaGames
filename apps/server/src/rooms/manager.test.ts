@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ChatMessage } from "@nakamagames/shared";
+import { QuestionBank } from "../games/quiz/bank";
+import { createQuizModule } from "../games/quiz/module";
 import { RoomManager } from "./manager";
 import type { PlayerIdentity } from "./room";
 
@@ -18,8 +20,15 @@ describe("RoomManager", () => {
     vi.useFakeTimers();
     messages = [];
     manager = new RoomManager({
+      games: new Map([
+        ["quiz", createQuizModule({ bank: new QuestionBank(), mediaBaseUrl: "https://m" })],
+      ]),
       graceMs: 30_000,
-      events: { changed: () => {}, message: (_r, m: ChatMessage) => messages.push(m.text) },
+      events: {
+        changed: () => {},
+        message: (_r, m: ChatMessage) => messages.push(m.text),
+        gameChanged: () => {},
+      },
     });
   });
   afterEach(() => {

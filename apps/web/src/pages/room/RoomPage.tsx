@@ -2,10 +2,10 @@ import { useEffect, useState } from "react";
 import { Link, Navigate, useNavigate, useParams } from "react-router";
 import {
   getGame,
-  hostCanStartGame,
   isValidRoomCode,
   normalizeRoomCode,
   type ChatMessage,
+  type GameSnapshot,
   type RoomLeftReason,
   type RoomPreview,
   type RoomSettings,
@@ -14,6 +14,7 @@ import {
 import { useAuth } from "../../auth/useAuth";
 import { errorMessage, roomActions, type ActionError } from "../../realtime/roomActions";
 import { socketStore, useSocketState } from "../../realtime/socketStore";
+import { QuizArea } from "../../games/quiz/QuizArea";
 import { ChatPanel } from "./ChatPanel";
 import { GUEST_NAME_KEY, GuestJoinForm } from "./GuestJoinForm";
 import { InviteBox } from "./InviteBox";
@@ -57,6 +58,7 @@ function Room({ code }: { code: string }) {
   const [error, setError] = useState<ActionError | null>(null);
   const [left, setLeft] = useState<RoomLeftReason | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [gameState, setGameState] = useState<GameSnapshot | null>(null);
 
   const needsGuestName = user === null && !guestName;
 
@@ -85,6 +87,7 @@ function Room({ code }: { code: string }) {
         if (res.ok) {
           setJoined({ state: res.state, you: res.you });
           setChat(res.chat);
+          setGameState(res.game);
           setError(null);
           socketStore.setCurrentRoom(code);
         } else {
@@ -108,13 +111,16 @@ function Room({ code }: { code: string }) {
       setLeft(reason);
       setJoined(null);
     };
+    const onGame = (snapshot: GameSnapshot | null) => setGameState(snapshot);
     socket.on("room:state", onState);
     socket.on("chat:message", onChat);
     socket.on("room:left", onLeft);
+    socket.on("game:state", onGame);
     return () => {
       socket.off("room:state", onState);
       socket.off("chat:message", onChat);
       socket.off("room:left", onLeft);
+      socket.off("game:state", onGame);
     };
   }, [socket, code]);
 
@@ -162,8 +168,7 @@ function Room({ code }: { code: string }) {
   // --- Salon ---
   const { state, you } = joined;
   const isHost = state.hostId === you;
-  const canStart = hostCanStartGame(state);
-  const game = getGame(state.gameId);
+  const gameInfo = getGame(state.gameId);
   const actions = socket ? roomActions(socket) : null;
 
   async function run(action: Promise<{ ok: boolean; error?: ActionError }> | undefined) {
@@ -181,7 +186,7 @@ function Room({ code }: { code: string }) {
     <div className="flex flex-col gap-4">
       <header className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-2xl font-bold">
-          {game?.emoji} {game?.name}
+          {gameInfo?.emoji} {gameInfo?.name}
         </h1>
         <button
           type="button"
@@ -205,27 +210,15 @@ function Room({ code }: { code: string }) {
 
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_22rem]">
         <div className="flex flex-col gap-4">
-          <section className="flex min-h-48 flex-col items-center justify-center gap-3 rounded-2xl border border-dashed border-zinc-700 p-6 text-center">
-            <p className="text-zinc-300">
-              {!canStart
-                ? isHost
-                  ? "En invité, tu ne peux pas lancer de partie. Nomme hôte un joueur connecté avec Discord, ou connecte-toi."
-                  : "L'hôte est un invité : il doit passer le rôle à un joueur connecté avec Discord pour lancer la partie."
-                : isHost
-                  ? "Quand tout le monde est là, lance la partie !"
-                  : "En attente de l'hôte pour lancer la partie…"}
-            </p>
-            {isHost && canStart && (
-              <button
-                type="button"
-                disabled
-                className="rounded-lg bg-violet-600 px-5 py-2.5 font-semibold text-white opacity-50"
-              >
-                Lancer la partie
-              </button>
-            )}
-            <p className="text-xs text-zinc-500">Le quiz arrive très bientôt.</p>
-          </section>
+          {actions && (
+            <QuizArea
+              state={state}
+              you={you}
+              game={gameState}
+              actions={actions}
+              onResult={(res) => setNotice(res.ok ? null : errorMessage(res.error))}
+            />
+          )}
           <PlayerList
             state={state}
             you={you}

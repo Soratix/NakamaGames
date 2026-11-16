@@ -7,6 +7,7 @@ import type {
   AckResult,
   ChatMessage,
   ClientToServerEvents,
+  GameSnapshot,
   JoinResult,
   RoomState,
   ServerToClientEvents,
@@ -17,6 +18,8 @@ import type { AppContext } from "../context";
 import type { User } from "../db/schema";
 import type { SessionStore } from "../auth/sessions";
 import { RoomManager } from "../rooms/manager";
+import { QuestionBank } from "../games/quiz/bank";
+import { createQuizModule } from "../games/quiz/module";
 import { createRealtime } from "./index";
 
 type Client = Socket<ServerToClientEvents, ClientToServerEvents>;
@@ -52,12 +55,36 @@ beforeAll(async () => {
     SESSION_SECRET: "x".repeat(40),
   });
   if (!config.success) throw config.error;
+  const quizBank = new QuestionBank(
+    ["Canberra", "Au", "Loire"].map((answer, i) => ({
+      id: `q${i}`,
+      themeId: "geo",
+      themeName: "Géo",
+      prompt: `Question ${answer} ?`,
+      answers: [answer],
+      image: null,
+      credit: null,
+    })),
+  );
   const ctx: AppContext = {
     config: config.data,
     db: {} as AppContext["db"],
     sessions: fakeSessions,
     discord: { clientId: "1", clientSecret: "x", redirectUri: "http://localhost/cb" },
-    rooms: new RoomManager({ graceMs: 200 }),
+    rooms: new RoomManager({
+      graceMs: 200,
+      games: new Map([
+        [
+          "quiz",
+          createQuizModule({
+            bank: quizBank,
+            mediaBaseUrl: "https://m",
+            timings: { countdownMs: 50, revealMs: 50 },
+          }),
+        ],
+      ]),
+    }),
+    quizBank,
   };
   const app = await buildApp(ctx);
   const ioServer = createRealtime(app, ctx);
@@ -186,6 +213,62 @@ describe("salons en temps réel", () => {
     const j = await call<JoinResult>(tab2, "room:join", { code: created.code, guestName: "Dan" });
     expect(await replaced).toEqual({ code: created.code, reason: "replaced" });
     expect(j.ok && j.state.players.filter((p) => p.displayName === "Dan")).toHaveLength(1);
+  });
+
+  it("partie de quiz : thèmes, lancement, réponses, anti-spoiler, fin", async () => {
+    const themes = await (await fetch(`${url}/api/games/quiz/themes`)).json();
+    expect(themes).toEqual({ themes: [{ id: "geo", name: "Géo", count: 3 }] });
+
+    const host = await client({ session: "session-alice" });
+    const created = await call<{ code: string }>(host, "room:create", { gameId: "quiz" });
+    if (!created.ok) throw new Error("création échouée");
+    const guest = await client({ guestToken: token(5) });
+    const joined = await call<JoinResult>(guest, "room:join", {
+      code: created.code,
+      guestName: "Fanny",
+    });
+    if (!joined.ok) throw new Error("join échoué");
+    expect(joined.game).toBeNull();
+
+    expect(await call(guest, "game:start")).toEqual({ ok: false, error: "not_host" });
+    expect(await call(host, "game:settings", { questionCount: 3, timePerQuestion: 10 })).toEqual({
+      ok: true,
+    });
+
+    // Attend la première question (après le compte à rebours).
+    const firstQuestion = new Promise<GameSnapshot>((resolve) => {
+      const onState = (s: GameSnapshot | null) => {
+        if (s?.phase === "question") {
+          guest.off("game:state", onState);
+          resolve(s);
+        }
+      };
+      guest.on("game:state", onState);
+    });
+    expect(await call(host, "game:start")).toEqual({ ok: true });
+    const question = await firstQuestion;
+    const answer = question.question!.prompt.replace(/^Question (.+) \?$/, "$1");
+
+    // Le chat refuse la réponse pendant la question.
+    expect(await call(guest, "chat:send", { text: `facile, ${answer}` })).toEqual({
+      ok: false,
+      error: "spoiler",
+    });
+
+    expect(await call(guest, "game:action", { type: "answer", text: "zzz" })).toEqual({
+      ok: true,
+      correct: false,
+    });
+    const res = await call<{ correct: boolean; points: number }>(guest, "game:action", {
+      type: "answer",
+      text: answer.toLowerCase(),
+    });
+    expect(res).toMatchObject({ ok: true, correct: true, points: 100 });
+
+    // L'hôte arrête la partie : tout le monde reçoit un état vide.
+    const cleared = next(guest, "game:state");
+    expect(await call(host, "game:stop")).toEqual({ ok: true });
+    expect(await cleared).toBeNull();
   });
 
   it("refuse un code de salon inconnu ou invalide", async () => {

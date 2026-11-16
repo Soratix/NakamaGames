@@ -37,6 +37,7 @@ services:
       NODE_ENV: production
       PUBLIC_URL: https://${SITE_DOMAIN:-nakamagames.soratix.fr}
       LOG_LEVEL: ${LOG_LEVEL:-info}
+      MEDIA_BASE_URL: ${MEDIA_BASE_URL:-https://media.soratix.fr}
       API_HOST: 0.0.0.0
       API_PORT: 3000
       POSTGRES_HOST: postgres

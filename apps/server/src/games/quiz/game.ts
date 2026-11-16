@@ -1,0 +1,212 @@
+import {
+  QUIZ_ANSWER_MAX,
+  QUIZ_COUNTDOWN_MS,
+  QUIZ_POINTS_MAX,
+  QUIZ_REVEAL_MS,
+  quizSpeedPoints,
+  type QuizAnswerResult,
+  type QuizGuess,
+  type QuizPhase,
+  type QuizSettings,
+  type QuizSnapshot,
+} from "@nakamagames/shared";
+import { z } from "zod";
+import { RoomError } from "../../rooms/room";
+import type { GameHost, GameInstance } from "../types";
+import { isCorrectAnswer, revealsAnswer } from "./answers";
+import type { QuizQuestion } from "./bank";
+
+export interface QuizTimings {
+  countdownMs: number;
+  revealMs: number;
+}
+
+export const DEFAULT_TIMINGS: QuizTimings = {
+  countdownMs: QUIZ_COUNTDOWN_MS,
+  revealMs: QUIZ_REVEAL_MS,
+};
+
+const ATTEMPTS_PER_QUESTION = 60;
+const GUESSES_SHOWN = 30;
+
+const AnswerAction = z.object({
+  type: z.literal("answer"),
+  text: z.string().max(QUIZ_ANSWER_MAX * 2),
+});
+
+/**
+ * Une partie de quiz : compte à rebours → (question → révélation) × N → résultats.
+ * Toute la logique (chronos, points, validation des réponses) est côté serveur :
+ * les clients ne reçoivent jamais la réponse avant la révélation.
+ */
+export class QuizGame implements GameInstance {
+  private phase: QuizPhase = "countdown";
+  private index = -1;
+  private endsAt = 0;
+  private durationMs = 0;
+  private timer: NodeJS.Timeout | null = null;
+  private readonly scores = new Map<string, number>();
+  /** Joueurs ayant trouvé la question en cours → points gagnés. */
+  private readonly found = new Map<string, number>();
+  private readonly attempts = new Map<string, number>();
+  private firstFoundAt: number | null = null;
+  private firstFoundBy: string | null = null;
+  private guesses: QuizGuess[] = [];
+  private guessSeq = 0;
+  private _running = false;
+
+  constructor(
+    private readonly host: GameHost,
+    private readonly settings: QuizSettings,
+    private readonly questions: QuizQuestion[],
+    private readonly mediaUrl: (path: string) => string,
+    private readonly timings: QuizTimings = DEFAULT_TIMINGS,
+  ) {}
+
+  get running() {
+    return this._running;
+  }
+
+  private get current(): QuizQuestion | undefined {
+    return this.questions[this.index];
+  }
+
+  start() {
+    this._running = true;
+    this.enter("countdown", this.timings.countdownMs, () => this.nextQuestion());
+  }
+
+  dispose() {
+    this._running = false;
+    if (this.timer) clearTimeout(this.timer);
+    this.timer = null;
+  }
+
+  private enter(phase: QuizPhase, durationMs: number, then: (() => void) | null) {
+    if (this.timer) clearTimeout(this.timer);
+    this.phase = phase;
+    this.durationMs = durationMs;
+    this.endsAt = Date.now() + durationMs;
+    this.timer = then ? setTimeout(then, durationMs) : null;
+    this.timer?.unref?.();
+    this.host.changed();
+  }
+
+  private nextQuestion() {
+    this.index++;
+    if (this.index >= this.questions.length) return this.finish();
+    this.found.clear();
+    this.attempts.clear();
+    this.firstFoundAt = null;
+    this.firstFoundBy = null;
+    this.guesses = [];
+    this.enter("question", this.settings.timePerQuestion * 1000, () => this.reveal());
+  }
+
+  private reveal() {
+    this.enter("reveal", this.timings.revealMs, () => this.nextQuestion());
+  }
+
+  private finish() {
+    this.index = this.questions.length - 1;
+    this._running = false;
+    this.enter("results", 0, null);
+    this.host.finished();
+  }
+
+  /** Tous les joueurs connectés ont trouvé : inutile d'attendre la fin du chrono. */
+  private everyoneFound(): boolean {
+    const connected = this.host.players().filter((p) => p.connected);
+    return connected.length > 0 && connected.every((p) => this.found.has(p.id));
+  }
+
+  action(playerId: string, payload: unknown): QuizAnswerResult {
+    const parsed = AnswerAction.safeParse(payload);
+    if (!parsed.success) throw new RoomError("invalid");
+    const question = this.current;
+    if (this.phase !== "question" || !question) throw new RoomError("no_game");
+    const text = parsed.data.text.trim().slice(0, QUIZ_ANSWER_MAX);
+    if (!text) throw new RoomError("invalid");
+
+    const already = this.found.get(playerId);
+    if (already !== undefined) return { correct: true, points: already };
+
+    const attempts = (this.attempts.get(playerId) ?? 0) + 1;
+    this.attempts.set(playerId, attempts);
+    if (attempts > ATTEMPTS_PER_QUESTION) throw new RoomError("rate_limited");
+
+    if (isCorrectAnswer(text, question.answers)) {
+      const now = Date.now();
+      const points =
+        this.settings.scoring === "fixed"
+          ? QUIZ_POINTS_MAX
+          : quizSpeedPoints(this.firstFoundAt, this.endsAt, now);
+      if (this.firstFoundAt === null) {
+        this.firstFoundAt = now;
+        this.firstFoundBy = playerId;
+      }
+      this.found.set(playerId, points);
+      this.scores.set(playerId, (this.scores.get(playerId) ?? 0) + points);
+      if (this.everyoneFound()) this.reveal();
+      else this.host.changed();
+      return { correct: true, points };
+    }
+
+    if (this.settings.showGuesses) {
+      const player = this.host.players().find((p) => p.id === playerId);
+      this.guesses.push({
+        id: ++this.guessSeq,
+        playerId,
+        displayName: player?.displayName ?? "?",
+        text,
+      });
+      if (this.guesses.length > GUESSES_SHOWN) this.guesses.shift();
+      this.host.changed();
+    }
+    return { correct: false };
+  }
+
+  allowChat(_playerId: string, text: string): boolean {
+    const question = this.current;
+    if (this.phase !== "question" || !question) return true;
+    return !revealsAnswer(text, question.answers);
+  }
+
+  playersChanged() {
+    if (this.phase === "question" && this.found.size > 0 && this.everyoneFound()) this.reveal();
+    else this.host.changed();
+  }
+
+  snapshotFor(_playerId: string): QuizSnapshot {
+    const q = this.current;
+    const showQuestion = (this.phase === "question" || this.phase === "reveal") && q;
+    const showAnswer = this.phase === "reveal" && q;
+    return {
+      gameId: "quiz",
+      phase: this.phase,
+      index: Math.max(0, this.index),
+      total: this.questions.length,
+      endsAt: this.endsAt,
+      durationMs: this.durationMs,
+      question: showQuestion
+        ? {
+            prompt: q.prompt,
+            imageUrl: q.image ? this.mediaUrl(q.image) : null,
+            theme: q.themeName,
+          }
+        : null,
+      answer: showAnswer ? q.answers[0]! : null,
+      scores: this.host
+        .players()
+        .map((p) => ({
+          playerId: p.id,
+          score: this.scores.get(p.id) ?? 0,
+          found: this.found.has(p.id),
+          points: this.found.get(p.id) ?? null,
+        }))
+        .sort((a, b) => b.score - a.score),
+      guesses: this.phase === "question" || this.phase === "reveal" ? [...this.guesses] : [],
+      firstFoundBy: this.firstFoundBy,
+    };
+  }
+}

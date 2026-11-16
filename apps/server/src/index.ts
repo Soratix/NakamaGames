@@ -1,4 +1,7 @@
+import path from "node:path";
 import { dbConnection, loadConfig } from "./config";
+import { QuestionBank } from "./games/quiz/bank";
+import { createQuizModule } from "./games/quiz/module";
 import { createDatabase, runMigrations } from "./db/client";
 import { SessionStore } from "./auth/sessions";
 import { buildApp } from "./app";
@@ -21,6 +24,9 @@ try {
   process.exit(1);
 }
 
+// Questions du quiz (content/quiz/*.csv|json). Les lignes invalides sont signalées et ignorées.
+const { bank: quizBank, report } = await QuestionBank.load(path.resolve("content/quiz"));
+
 const database = createDatabase(conn);
 const ctx: AppContext = {
   config,
@@ -31,10 +37,19 @@ const ctx: AppContext = {
     clientSecret: config.DISCORD_CLIENT_SECRET,
     redirectUri: `${config.PUBLIC_URL}/api/auth/discord/callback`,
   },
-  rooms: new RoomManager(),
+  rooms: new RoomManager({
+    games: new Map([
+      ["quiz", createQuizModule({ bank: quizBank, mediaBaseUrl: config.MEDIA_BASE_URL })],
+    ]),
+  }),
+  quizBank,
 };
 
 const app = await buildApp(ctx);
+app.log.info(
+  `quiz : ${report.questions} question(s) chargée(s) depuis ${report.files} fichier(s), ${quizBank.themes().length} thème(s)`,
+);
+for (const error of report.errors) app.log.warn(`quiz : ${error}`);
 const io = createRealtime(app, ctx);
 
 // Ménage horaire des sessions expirées.

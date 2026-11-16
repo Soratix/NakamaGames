@@ -3,6 +3,7 @@ import {
   isValidRoomCode,
   normalizeRoomCode,
   type PublicRoomSummary,
+  type QuizTheme,
   type RoomPreview,
 } from "@nakamagames/shared";
 import type { AppContext } from "../context";
@@ -11,6 +12,11 @@ export async function roomRoutes(app: FastifyInstance, ctx: AppContext) {
   /** Salons publics (non complets), pour l'accueil. */
   app.get("/api/rooms/public", async (): Promise<{ rooms: PublicRoomSummary[] }> => ({
     rooms: ctx.rooms.listPublic(),
+  }));
+
+  /** Thèmes du quiz (pour les réglages de partie). */
+  app.get("/api/games/quiz/themes", async (): Promise<{ themes: QuizTheme[] }> => ({
+    themes: ctx.quizBank.themes(),
   }));
 
   /** Aperçu d'un salon avant de le rejoindre (lien d'invitation). */

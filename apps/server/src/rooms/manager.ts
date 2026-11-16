@@ -5,11 +5,13 @@ import {
   ROOM_CODE_LENGTH,
   ROOM_PLAYERS_DEFAULT,
   type ChatMessage,
+  type GameActionResult,
   type GameId,
   type PublicRoomSummary,
   type RoomPreview,
   type RoomSettings,
 } from "@nakamagames/shared";
+import type { GameHost, GameModule, GameRegistry } from "../games/types";
 import { Room, RoomError, type PlayerIdentity } from "./room";
 
 /** Notifications émises par le gestionnaire (branchées sur Socket.IO par la couche temps réel). */
@@ -18,9 +20,12 @@ export interface RoomEvents {
   changed(room: Room): void;
   /** Nouveau message (système) dans le salon. */
   message(room: Room, message: ChatMessage): void;
+  /** L'état de la partie a changé : à envoyer à chaque joueur (vue personnalisée). */
+  gameChanged(room: Room): void;
 }
 
 export interface RoomManagerOptions {
+  games: GameRegistry;
   events?: RoomEvents;
   graceMs?: number;
   maxRooms?: number;
@@ -44,12 +49,14 @@ export class RoomManager {
   private readonly playerRoom = new Map<string, string>();
   private readonly graceTimers = new Map<string, NodeJS.Timeout>();
   private events: RoomEvents;
+  private readonly games: GameRegistry;
   private readonly graceMs: number;
   private readonly maxRooms: number;
   private readonly now: () => number;
 
-  constructor(opts: RoomManagerOptions = {}) {
-    this.events = opts.events ?? { changed: () => {}, message: () => {} };
+  constructor(opts: RoomManagerOptions) {
+    this.games = opts.games;
+    this.events = opts.events ?? { changed: () => {}, message: () => {}, gameChanged: () => {} };
     this.graceMs = opts.graceMs ?? RECONNECT_GRACE_MS;
     this.maxRooms = opts.maxRooms ?? 200;
     this.now = opts.now ?? Date.now;
@@ -76,6 +83,7 @@ export class RoomManager {
 
   create(host: PlayerIdentity, gameId: GameId, settings: Partial<RoomSettings> = {}): Room {
     if (this.rooms.size >= this.maxRooms) throw new RoomError("too_many_rooms");
+    const module = this.module(gameId);
 
     let code: string;
     do code = generateRoomCode();
@@ -91,6 +99,7 @@ export class RoomManager {
       },
       this.now,
     );
+    room.gameSettings = module.defaultSettings();
     // Réglages validés par la même règle que les modifications ultérieures (lève une erreur si invalides).
     if (settings.maxPlayers !== undefined) room.updateSettings(host.id, settings);
 
@@ -115,6 +124,7 @@ export class RoomManager {
     if (!rejoined)
       this.events.message(room, room.system(`${identity.displayName} a rejoint le salon.`));
     this.events.changed(room);
+    room.game?.playersChanged();
     return { room, rejoined };
   }
 
@@ -129,6 +139,7 @@ export class RoomManager {
 
     const { removed, newHost } = room.removePlayer(playerId);
     if (room.size === 0) {
+      room.game?.dispose();
       this.rooms.delete(code);
       return;
     }
@@ -139,6 +150,7 @@ export class RoomManager {
     if (newHost)
       this.events.message(room, room.system(`${newHost.displayName} est le nouvel hôte.`));
     this.events.changed(room);
+    room.game?.playersChanged();
   }
 
   /** Connexion perdue : le joueur garde sa place pendant le délai de grâce. */
@@ -147,6 +159,7 @@ export class RoomManager {
     if (!room) return;
     room.setConnected(playerId, false);
     this.events.changed(room);
+    room.game?.playersChanged();
     this.clearGrace(playerId);
     const timer = setTimeout(() => this.leave(playerId, "timeout"), this.graceMs);
     timer.unref?.();
@@ -160,6 +173,7 @@ export class RoomManager {
     this.playerRoom.delete(targetId);
     this.events.message(room, room.system(`${target.displayName} a été exclu du salon.`));
     this.events.changed(room);
+    room.game?.playersChanged();
     return room;
   }
 
@@ -176,6 +190,57 @@ export class RoomManager {
     this.events.changed(room);
   }
 
+  // --- Parties ---
+
+  updateGameSettings(byId: string, patch: unknown): void {
+    const room = this.requireRoomOf(byId);
+    room.assertHost(byId);
+    if (room.game?.running) throw new RoomError("game_running");
+    room.gameSettings = this.module(room.gameId).mergeSettings(room.gameSettings, patch);
+    this.events.changed(room);
+  }
+
+  startGame(byId: string): void {
+    const room = this.requireRoomOf(byId);
+    room.assertCanStart(byId);
+    if (room.game?.running) throw new RoomError("game_running");
+
+    const game = this.module(room.gameId).create(
+      this.gameHost(room),
+      room.gameSettings,
+      room.memory,
+    );
+    room.game?.dispose();
+    room.game = game;
+    room.status = "playing";
+    this.events.message(room, room.system("La partie commence !"));
+    this.events.changed(room);
+    game.start();
+  }
+
+  stopGame(byId: string): void {
+    const room = this.requireRoomOf(byId);
+    room.assertHost(byId);
+    if (!room.game?.running) throw new RoomError("no_game");
+    room.game.dispose();
+    room.game = null;
+    room.status = "lobby";
+    this.events.message(room, room.system("Partie arrêtée par l'hôte."));
+    this.events.changed(room);
+    this.events.gameChanged(room);
+  }
+
+  gameAction(playerId: string, payload: unknown): GameActionResult {
+    const room = this.requireRoomOf(playerId);
+    if (!room.game?.running) throw new RoomError("no_game");
+    return room.game.action(playerId, payload);
+  }
+
+  /** Le message peut-il être diffusé dans le chat ? (anti-spoiler pendant une question) */
+  allowChat(room: Room, playerId: string, text: string): boolean {
+    return !room.game?.running || room.game.allowChat(playerId, text);
+  }
+
   preview(code: string): RoomPreview | undefined {
     const room = this.rooms.get(code);
     return room ? toPreview(room) : undefined;
@@ -187,10 +252,31 @@ export class RoomManager {
       .map(toPreview);
   }
 
-  /** Arrêt du serveur : annule les minuteries. */
+  /** Arrêt du serveur : annule les minuteries et les parties. */
   dispose(): void {
     for (const t of this.graceTimers.values()) clearTimeout(t);
     this.graceTimers.clear();
+    for (const room of this.rooms.values()) room.game?.dispose();
+  }
+
+  private module(gameId: GameId): GameModule {
+    const module = this.games.get(gameId);
+    if (!module) throw new RoomError("invalid");
+    return module;
+  }
+
+  /** Ce que la partie peut faire sur son salon. */
+  private gameHost(room: Room): GameHost {
+    return {
+      players: () => room.playerList(),
+      changed: () => this.events.gameChanged(room),
+      message: (text) => this.events.message(room, room.system(text)),
+      finished: () => {
+        room.status = "lobby";
+        this.events.message(room, room.system("Partie terminée !"));
+        this.events.changed(room);
+      },
+    };
   }
 
   private requireRoomOf(playerId: string): Room {

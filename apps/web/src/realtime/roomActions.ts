@@ -1,6 +1,8 @@
 import {
   ROOM_ERROR_MESSAGES,
   type AckResult,
+  type GameActionResult,
+  type GameSettings,
   type JoinResult,
   type RoomErrorCode,
   type RoomSettings,
@@ -39,5 +41,14 @@ export function roomActions(socket: AppSocket) {
     transferHost: (playerId: string) =>
       request((cb) => s().emit("room:transfer-host", { playerId }, cb)),
     chat: (text: string) => request((cb) => s().emit("chat:send", { text }, cb)),
+
+    gameSettings: (patch: Partial<GameSettings>) =>
+      request((cb) => s().emit("game:settings", patch, cb)),
+    startGame: () => request((cb) => s().emit("game:start", cb)),
+    stopGame: () => request((cb) => s().emit("game:stop", cb)),
+    answer: (text: string) =>
+      request<GameActionResult>((cb) => s().emit("game:action", { type: "answer", text }, cb)),
   };
 }
+
+export type RoomActions = ReturnType<typeof roomActions>;

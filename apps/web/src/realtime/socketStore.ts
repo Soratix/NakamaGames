@@ -13,6 +13,23 @@ interface Snapshot {
 
 const GUEST_TOKEN_KEY = "ng_guest_token";
 
+/** Écart entre l'horloge du serveur et celle du navigateur (pour des chronos synchronisés). */
+let clockOffset = 0;
+
+/** Heure du serveur estimée (ms), pour comparer aux échéances envoyées par le serveur. */
+export function serverNow(): number {
+  return Date.now() + clockOffset;
+}
+
+/** Mesure l'écart d'horloge : heure serveur + moitié de l'aller-retour réseau. */
+function syncClock(socket: AppSocket) {
+  const sentAt = Date.now();
+  socket.emit("client:ping", (serverTime) => {
+    const receivedAt = Date.now();
+    clockOffset = serverTime + (receivedAt - sentAt) / 2 - receivedAt;
+  });
+}
+
 /** Jeton secret d'invité, propre à ce navigateur : permet de retrouver sa place après une coupure. */
 function guestToken(): string {
   let token = localStorage.getItem(GUEST_TOKEN_KEY);
@@ -55,7 +72,10 @@ class SocketStore {
     this.identity = identity;
 
     const socket: AppSocket = io({ path: "/socket.io", auth: { guestToken: guestToken() } });
-    socket.on("connect", () => this.update({ connected: true }));
+    socket.on("connect", () => {
+      syncClock(socket);
+      this.update({ connected: true });
+    });
     socket.on("disconnect", () => this.update({ connected: false }));
     socket.on("room:left", ({ code }) => {
       if (this.snapshot.currentRoom === code) this.update({ currentRoom: null });

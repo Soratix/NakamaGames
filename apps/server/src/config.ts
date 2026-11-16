@@ -14,6 +14,8 @@ const EnvSchema = z.object({
     .default("http://localhost:5173")
     .transform((u) => u.replace(/\/+$/, "")),
   LOG_LEVEL: z.enum(["fatal", "error", "warn", "info", "debug", "trace"]).default("info"),
+  /** Serveur des images des jeux (OVH Perso). */
+  MEDIA_BASE_URL: z.url().default("https://media.soratix.fr"),
 
   // Connexion PostgreSQL : mêmes variables que le conteneur Postgres (pas d'URL à encoder).
   POSTGRES_HOST: z.string().default("localhost"),
