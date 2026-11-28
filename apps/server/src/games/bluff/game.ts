@@ -30,7 +30,6 @@ export const DEFAULT_BLUFF_TIMINGS: BluffTimings = {
 
 const Action = z.discriminatedUnion("type", [
   z.object({ type: z.literal("define"), text: z.string().max(BLUFF_LIMITS.definition * 2) }),
-  z.object({ type: z.literal("know"), text: z.string().max(BLUFF_LIMITS.definition * 2) }),
   z.object({ type: z.literal("vote"), option: z.string().max(16) }),
   z.object({ type: z.literal("skip") }),
 ]);
@@ -67,7 +66,7 @@ export class BluffGame implements GameInstance {
   private index = 0;
   /** Fausses définitions de la manche, par joueur. */
   private readonly definitions = new Map<string, string>();
-  /** Joueurs qui connaissent le mot, avec la définition qu'ils en donnent. */
+  /** Joueurs qui ont écrit la vraie définition (elle n'est pas proposée en double). */
   private readonly knowers = new Map<string, string>();
   private options: Option[] = [];
   private readonly votes = new Map<string, string>();
@@ -212,7 +211,7 @@ export class BluffGame implements GameInstance {
         add(option.author.playerId, BLUFF_POINTS.fooled);
       }
     }
-    for (const id of this.knowers.keys()) add(id, BLUFF_POINTS.knew);
+    for (const id of this.knowers.keys()) add(id, BLUFF_POINTS.found);
     for (const [id, n] of points) this.scores.set(id, this.scores.get(id)! + n);
 
     this.lastRound = {
@@ -269,14 +268,15 @@ export class BluffGame implements GameInstance {
 
     if (!this.isPlayer(playerId)) throw new RoomError("invalid");
 
-    if (a.type === "define" || a.type === "know") {
+    if (a.type === "define") {
       if (this.phase !== "write") throw new RoomError("no_game");
       const text = clean(a.text);
       if (!text) throw new RoomError("invalid");
+      // Plus de retour en arrière : il vient d'apprendre que c'est la vraie définition.
+      if (this.knowers.has(playerId)) throw new RoomError("invalid");
       this.definitions.delete(playerId);
-      this.knowers.delete(playerId);
-      // Écrire la vraie définition, c'est la connaître : elle ne sera pas proposée en double.
-      if (a.type === "know" || sameText(text, this.current.definition)) {
+      // Vraie définition recopiée : pas proposée en double ; +2 comme si on l'avait trouvée, sans voter.
+      if (sameText(text, this.current.definition)) {
         this.knowers.set(playerId, text);
       } else {
         this.definitions.set(playerId, text);

@@ -119,30 +119,35 @@ describe("partie de Bluff", () => {
     expect(snap("host").yourDefinition).toBeNull();
   });
 
-  it("« je connais » : quelques points, pas de vote, et la vraie définition n'est pas doublée", () => {
+  it("recopier la vraie définition : +2 sans voter, sans doublon ni retour en arrière", () => {
     setup(["host", "bob", "cid"]);
     start();
-    act("host", { type: "know", text: "des fesses superbes" });
-    // Écrire la vraie définition revient à dire qu'on la connaît.
+    // Ancienne action « Je connais » : n'existe plus.
+    expect(() => act("host", { type: "know", text: "des fesses superbes" })).toThrow("invalid");
     const word = WORDS.find((w) => w.word === snap("bob").word)!;
     act("bob", { type: "define", text: `${word.definition.toUpperCase()} !` });
+    expect(snap("bob").yourKnew).toBe(true);
+    // Il sait maintenant que c'est la bonne : impossible de la changer en fausse définition.
+    expect(() => act("bob", { type: "define", text: "def de bob" })).toThrow("invalid");
+    act("host", { type: "define", text: "def de host" });
     act("cid", { type: "define", text: "def de cid" });
 
     const s = snap("cid");
     expect(s.phase).toBe("vote");
-    expect(s.options).toHaveLength(2);
-    expect(s.players.filter((p) => p.knew).map((p) => p.playerId)).toEqual(["host", "bob"]);
-    expect(() => act("host", { type: "vote", option: trueOption("host").id })).toThrow("invalid");
+    expect(s.options).toHaveLength(3);
+    expect(s.players.filter((p) => p.knew).map((p) => p.playerId)).toEqual(["bob"]);
+    expect(() => act("bob", { type: "vote", option: trueOption("bob").id })).toThrow("invalid");
+    act("host", { type: "vote", option: optionOf("host", "cid").id });
     act("cid", { type: "vote", option: trueOption("cid").id });
 
     const r = snap("host");
     expect(r.phase).toBe("reveal");
     expect(r.lastRound!.points).toEqual([
-      { playerId: "host", points: 1 },
-      { playerId: "bob", points: 1 },
-      { playerId: "cid", points: 2 },
+      { playerId: "host", points: 0 },
+      { playerId: "bob", points: 2 },
+      { playerId: "cid", points: 3 },
     ]);
-    expect(r.lastRound!.knowers.map((k) => k.playerId)).toEqual(["host", "bob"]);
+    expect(r.lastRound!.knowers.map((k) => k.playerId)).toEqual(["bob"]);
   });
 
   it("ajoute des définitions de réserve quand on est peu nombreux", () => {

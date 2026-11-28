@@ -122,8 +122,8 @@ export function BluffSettingsPanel({
 
       <p className="border-t border-zinc-800 pt-3 text-xs text-zinc-400">
         +{BLUFF_POINTS.found} pts si tu trouves la vraie définition, +{BLUFF_POINTS.fooled} pt par
-        joueur qui tombe dans ton piège. Tu connais le mot ? Dis-le : +{BLUFF_POINTS.knew} pt, mais
-        tu ne votes pas.
+        joueur qui tombe dans ton piège. Tu connais le mot ? Profites-en pour trouver la bonne et
+        piéger les autres !
       </p>
     </section>
   );

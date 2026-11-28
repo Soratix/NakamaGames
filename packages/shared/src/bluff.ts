@@ -40,8 +40,6 @@ export const BLUFF_POINTS = {
   found: 2,
   /** Par joueur qui vote pour ta fausse définition. */
   fooled: 1,
-  /** Dire qu'on connaît le mot (on ne vote pas). */
-  knew: 1,
 } as const;
 
 /** Avec les fausses définitions de réserve, on vise au moins ce nombre de fausses définitions. */
@@ -65,7 +63,10 @@ export interface BluffPlayerView {
   ready: boolean;
   /** Phase vote : le joueur a voté. */
   voted: boolean;
-  /** Le joueur a dit connaître le mot (visible de tous dès la phase de vote). */
+  /**
+   * Le joueur a écrit la vraie définition (visible de tous dès la phase de vote) : elle n'est pas
+   * proposée en double, il marque comme s'il l'avait trouvée, et ne vote pas.
+   */
   knew: boolean;
   /** A quitté la partie. */
   left: boolean;
@@ -86,7 +87,7 @@ export interface BluffOption {
 export interface BluffRoundResult {
   /** Points gagnés pendant la manche, par joueur. */
   points: Array<{ playerId: string; points: number }>;
-  /** Ce que les joueurs qui « connaissaient » le mot ont écrit. */
+  /** Ce qu'ont écrit les joueurs qui ont donné la vraie définition. */
   knowers: Array<{ playerId: string; text: string }>;
 }
 
@@ -120,8 +121,6 @@ export interface BluffSnapshot {
 /** Action envoyée par un joueur pendant la partie. */
 export type BluffAction =
   | { type: "define"; text: string }
-  /** Je connais ce mot : j'écris sa définition, je marque un peu, mais je ne vote pas. */
-  | { type: "know"; text: string }
   | { type: "vote"; option: string }
   /** Hôte : passe à la suite sans attendre les retardataires. */
   | { type: "skip" };

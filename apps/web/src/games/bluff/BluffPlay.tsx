@@ -142,7 +142,6 @@ function WriteForm({
   send: (payload: GameAction) => Promise<boolean>;
 }) {
   const [text, setText] = useState(game.yourDefinition ?? "");
-  const [know, setKnow] = useState(game.yourKnew);
   const [editing, setEditing] = useState(game.yourDefinition === null);
   const [sending, setSending] = useState(false);
 
@@ -150,7 +149,7 @@ function WriteForm({
     e.preventDefault();
     if (!text.trim() || sending) return;
     setSending(true);
-    if (await send({ type: know ? "know" : "define", text })) setEditing(false);
+    if (await send({ type: "define", text })) setEditing(false);
     setSending(false);
   }
 
@@ -158,15 +157,20 @@ function WriteForm({
     return (
       <div className="flex w-full max-w-lg flex-col items-center gap-2">
         <p className="text-sm text-zinc-400">
-          {game.yourKnew
-            ? "Tu connais ce mot, d'après toi il veut dire :"
-            : "Ta fausse définition :"}
+          {game.yourKnew ? "Bien vu, c'est la vraie définition !" : "Ta fausse définition :"}
         </p>
         <p className="text-lg text-zinc-100">« {game.yourDefinition} »</p>
+        {game.yourKnew && (
+          <p className="text-sm text-emerald-300">
+            Tu marques comme si tu l'avais trouvée, mais tu ne votes pas cette manche.
+          </p>
+        )}
         <p className="text-sm text-zinc-400">En attente des autres joueurs…</p>
-        <button type="button" onClick={() => setEditing(true)} className={subtle}>
-          Modifier
-        </button>
+        {!game.yourKnew && (
+          <button type="button" onClick={() => setEditing(true)} className={subtle}>
+            Modifier
+          </button>
+        )}
       </div>
     );
   }
@@ -174,7 +178,7 @@ function WriteForm({
   return (
     <form onSubmit={submit} className="flex w-full max-w-lg flex-col gap-3">
       <p className="text-lg font-semibold text-violet-200">
-        {know ? "Écris sa vraie définition :" : "Invente une définition qui a l'air vraie :"}
+        Invente une définition qui a l'air vraie :
       </p>
       <textarea
         autoFocus
@@ -192,16 +196,7 @@ function WriteForm({
         aria-label="Ta définition"
         className="w-full resize-none rounded-xl border border-zinc-700 bg-zinc-950 px-4 py-2 text-lg focus:border-violet-500 focus:outline-none"
       />
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <label className="flex items-center gap-2 text-sm text-zinc-300">
-          <input
-            type="checkbox"
-            checked={know}
-            onChange={(e) => setKnow(e.target.checked)}
-            className="size-4 accent-violet-500"
-          />
-          Je connais ce mot (tu ne voteras pas)
-        </label>
+      <div className="flex justify-end">
         <button type="submit" disabled={!text.trim() || sending} className={button}>
           Valider
         </button>
@@ -230,7 +225,7 @@ function VotePanel({
         {canVote
           ? "Quelle est la vraie définition ?"
           : me?.knew
-            ? "Tu connais le mot : les autres votent…"
+            ? "Tu as donné la vraie définition : les autres votent…"
             : "Les joueurs votent…"}
       </p>
       <ul className="flex w-full flex-col gap-2">
@@ -305,7 +300,7 @@ export function RoundReveal({ game, name }: { game: BluffSnapshot; name: Names }
         <ul className="flex flex-col gap-1 text-sm text-zinc-300">
           {game.lastRound.knowers.map((k) => (
             <li key={k.playerId}>
-              🎓 {name(k.playerId)} connaissait le mot : « {k.text} »
+              🎓 {name(k.playerId)} a donné la vraie définition : « {k.text} »
             </li>
           ))}
         </ul>
@@ -349,7 +344,7 @@ export function BluffScoreboard({
               : "écrit…"
             : game.phase === "vote"
               ? p.knew
-                ? "🎓 connaît le mot"
+                ? "🎓 a la bonne définition"
                 : p.voted
                   ? "✓ a voté"
                   : "vote…"
