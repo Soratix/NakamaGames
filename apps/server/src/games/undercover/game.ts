@@ -381,9 +381,13 @@ export class UndercoverGame implements GameInstance {
     return role === "impostor" ? this.words.impostor : this.words.civil;
   }
 
-  /** Bloque dans le chat les messages contenant l'un des deux mots. */
-  allowChat(_playerId: string, text: string): boolean {
-    return !revealsAnswer(text, [this.words.civil, this.words.impostor]);
+  /**
+   * Chat libre, comme autour d'une table : écrire son mot, c'est se trahir soi-même.
+   * Tout filtre ferait fuir des informations : bloquer l'autre mot confirmerait ce mot à
+   * l'auteur, et bloquer le mot de l'auteur révélerait aux autres qui n'a pas quel mot.
+   */
+  allowChat(): boolean {
+    return true;
   }
 
   /** Départs (la partie continue sans eux), déconnexions et reconnexions. */

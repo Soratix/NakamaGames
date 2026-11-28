@@ -120,9 +120,10 @@ describe("partie d'Undercover", () => {
       cycle: 1,
       round: 1,
     });
-    // Chat : les mots sont bloqués pendant la partie.
-    expect(manager.allowChat(room, "bob", "c'est un chien ?")).toBe(false);
-    expect(manager.allowChat(room, "bob", "bien joué")).toBe(true);
+    // Chat libre : tout filtre sur les mots ferait fuir des informations.
+    for (const id of ["host", "bob", "cid", "dan"]) {
+      expect(manager.allowChat(room, id, "c'est un chat ou un chien ?")).toBe(true);
+    }
   });
 
   it("l'imposteur peut connaître son rôle (réglage)", () => {
