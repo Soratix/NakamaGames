@@ -3,6 +3,8 @@ import type {
   AdminCard,
   AdminCardList,
   AdminCategory,
+  AdminEstimate,
+  AdminEstimateList,
   AdminQuestion,
   AdminQuestionList,
   AdminSort,
@@ -10,16 +12,19 @@ import type {
   AdminTag,
   CardInput,
   CategoryPrompt,
+  EstimateInput,
 } from "@nakamagames/shared";
 import type { Database } from "../../db/client";
 import {
   quizCards,
   quizCategories,
+  quizEstimates,
   quizQuestions,
   quizSorts,
   quizTags,
   type QuizCardRow,
   type QuizCategoryRow,
+  type QuizEstimateRow,
   type QuizQuestionRow,
   type QuizSortRow,
   type QuizTagRow,
@@ -34,6 +39,9 @@ export interface SortData {
   prompt: string;
   items: Array<{ id: string; text: string | null; image: string | null; detail: string | null }>;
 }
+
+/** Question d'estimation validée (tags existants uniquement). */
+export type EstimateData = EstimateInput;
 
 /** Question validée, prête à être enregistrée (tags désignés par leur identifiant). */
 export interface QuestionData {
@@ -75,12 +83,13 @@ export class QuizService {
 
   /** Recharge la banque : questions rédigées + questions générées depuis les fiches. */
   async reload(): Promise<number> {
-    const [rows, categories, cards, tags, sorts] = await Promise.all([
+    const [rows, categories, cards, tags, sorts, estimates] = await Promise.all([
       this.db.select().from(quizQuestions),
       this.db.select().from(quizCategories),
       this.db.select().from(quizCards),
       this.db.select().from(quizTags),
       this.db.select().from(quizSorts),
+      this.db.select().from(quizEstimates),
     ]);
     const byId = new Map(categories.map((c) => [c.id, c]));
     const generated = cards.flatMap((card) => {
@@ -97,25 +106,43 @@ export class QuizService {
       credit: null,
       sortItems: r.items,
     }));
-    this.bank.replaceAll([...rows.map(toBankQuestion), ...generated, ...sortQuestions], tags);
-    return rows.length + generated.length + sortQuestions.length;
+    const estimateQuestions: QuizQuestion[] = estimates.map((r) => ({
+      id: `estimate:${r.id}`,
+      kind: "estimate",
+      tags: r.tagIds,
+      prompt: r.prompt,
+      answers: [],
+      image: r.image,
+      credit: r.credit,
+      estimate: {
+        answer: r.answer,
+        mode: r.mode,
+        tolerance: r.tolerance,
+        unit: r.unit,
+        detail: r.detail,
+      },
+    }));
+    const all = [...rows.map(toBankQuestion), ...generated, ...sortQuestions, ...estimateQuestions];
+    this.bank.replaceAll(all, tags);
+    return all.length;
   }
 
   // --- Tags ---
 
   async listTags(): Promise<AdminTag[]> {
-    const [tags, questions, cards, sorts] = await Promise.all([
+    const [tags, questions, cards, sorts, estimates] = await Promise.all([
       this.db.select().from(quizTags),
       this.db.select({ tagIds: quizQuestions.tagIds }).from(quizQuestions),
       this.db.select({ tagIds: quizCards.tagIds }).from(quizCards),
       this.db.select({ tagIds: quizSorts.tagIds }).from(quizSorts),
+      this.db.select({ tagIds: quizEstimates.tagIds }).from(quizEstimates),
     ]);
     const usage = (rows: Array<{ tagIds: string[] }>) => {
       const map = new Map<string, number>();
       for (const r of rows) for (const t of r.tagIds) map.set(t, (map.get(t) ?? 0) + 1);
       return map;
     };
-    const q = usage([...questions, ...sorts]);
+    const q = usage([...questions, ...sorts, ...estimates]);
     const c = usage(cards);
     return sortByName(
       tags.map((t) => ({
@@ -168,6 +195,10 @@ export class QuizService {
         .update(quizSorts)
         .set({ tagIds: sql`array_remove(${quizSorts.tagIds}, ${id}::uuid)` })
         .where(sql`${id}::uuid = ANY(${quizSorts.tagIds})`);
+      await tx
+        .update(quizEstimates)
+        .set({ tagIds: sql`array_remove(${quizEstimates.tagIds}, ${id}::uuid)` })
+        .where(sql`${id}::uuid = ANY(${quizEstimates.tagIds})`);
       return tx.delete(quizTags).where(eq(quizTags.id, id)).returning({ id: quizTags.id });
     });
     if (deleted.length === 0) return false;
@@ -418,6 +449,62 @@ export class QuizService {
       tagIds: row.tagIds,
       prompt: row.prompt,
       items: row.items.map((i) => ({ ...i, imageUrl: this.imageUrl(i.image) })),
+      createdAt: row.createdAt.toISOString(),
+      updatedAt: row.updatedAt.toISOString(),
+    };
+  }
+
+  // --- Questions d'estimation ---
+
+  async listEstimates(): Promise<AdminEstimateList> {
+    const [rows, tags] = await Promise.all([
+      this.db.select().from(quizEstimates).orderBy(desc(quizEstimates.createdAt)),
+      this.listTags(),
+    ]);
+    return { estimates: rows.map((r) => this.toAdminEstimate(r)), tags };
+  }
+
+  async saveEstimate(id: string | null, data: EstimateData): Promise<AdminEstimate | null> {
+    let previousImage: string | null = null;
+    let row: QuizEstimateRow | undefined;
+    if (id) {
+      const [before] = await this.db.select().from(quizEstimates).where(eq(quizEstimates.id, id));
+      if (!before) return null;
+      previousImage = before.image !== data.image ? before.image : null;
+      [row] = await this.db
+        .update(quizEstimates)
+        .set({ ...data, updatedAt: new Date() })
+        .where(eq(quizEstimates.id, id))
+        .returning();
+    } else {
+      [row] = await this.db.insert(quizEstimates).values(data).returning();
+    }
+    await this.reload();
+    await this.removeImage(previousImage);
+    return this.toAdminEstimate(row!);
+  }
+
+  async removeEstimate(id: string): Promise<boolean> {
+    const [row] = await this.db.delete(quizEstimates).where(eq(quizEstimates.id, id)).returning();
+    if (!row) return false;
+    await this.reload();
+    await this.removeImage(row.image);
+    return true;
+  }
+
+  private toAdminEstimate(row: QuizEstimateRow): AdminEstimate {
+    return {
+      id: row.id,
+      tagIds: row.tagIds,
+      prompt: row.prompt,
+      answer: row.answer,
+      unit: row.unit,
+      mode: row.mode,
+      tolerance: row.tolerance,
+      detail: row.detail,
+      image: row.image,
+      imageUrl: this.imageUrl(row.image),
+      credit: row.credit,
       createdAt: row.createdAt.toISOString(),
       updatedAt: row.updatedAt.toISOString(),
     };

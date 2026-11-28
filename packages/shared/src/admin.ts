@@ -1,5 +1,7 @@
 // Types de l'administration des questions du quiz (API /api/admin/quiz/*).
 
+import type { EstimateMode } from "./estimate";
+
 export const QUESTION_LIMITS = {
   tag: 40,
   /** Un seul tag par question / fiche (le modèle en garde une liste, pour évoluer si besoin). */
@@ -155,6 +157,34 @@ export interface AdminSort {
 
 export interface AdminSortList {
   sorts: AdminSort[];
+  tags: AdminTag[];
+}
+
+// --- Questions d'estimation ---
+
+export interface EstimateInput {
+  tagIds: string[];
+  prompt: string;
+  answer: number;
+  /** Unité affichée sous la question et à la révélation (« marches », « km »), ou null. */
+  unit: string | null;
+  mode: EstimateMode;
+  /** Écart (en % ou en unités) à partir duquel on ne marque plus rien. */
+  tolerance: number;
+  detail: string | null;
+  image: string | null;
+  credit: string | null;
+}
+
+export interface AdminEstimate extends EstimateInput {
+  id: string;
+  imageUrl: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface AdminEstimateList {
+  estimates: AdminEstimate[];
   tags: AdminTag[];
 }
 

@@ -2,6 +2,9 @@ import type {
   AdminCard,
   AdminCardList,
   AdminCategory,
+  AdminEstimate,
+  AdminEstimateList,
+  EstimateInput,
   AdminSort,
   AdminSortList,
   AdminTag,
@@ -105,6 +108,13 @@ export const adminApi = {
       ? call<AdminSort>("PUT", `/api/admin/quiz/sorts/${id}`, s)
       : call<AdminSort>("POST", "/api/admin/quiz/sorts", s),
   removeSort: (id: string) => call<void>("DELETE", `/api/admin/quiz/sorts/${id}`),
+
+  estimates: () => call<AdminEstimateList>("GET", "/api/admin/quiz/estimates"),
+  saveEstimate: (id: string | null, e: EstimateInput) =>
+    id
+      ? call<AdminEstimate>("PUT", `/api/admin/quiz/estimates/${id}`, e)
+      : call<AdminEstimate>("POST", "/api/admin/quiz/estimates", e),
+  removeEstimate: (id: string) => call<void>("DELETE", `/api/admin/quiz/estimates/${id}`),
 
   undercoverPairs: () =>
     call<{ pairs: AdminUndercoverPair[] }>("GET", "/api/admin/undercover/pairs"),

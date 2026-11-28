@@ -12,6 +12,7 @@ import { CardsPage } from "./pages/admin/CardsPage";
 import { CategoriesPage } from "./pages/admin/CategoriesPage";
 import { TagsPage } from "./pages/admin/TagsPage";
 import { SortsPage } from "./pages/admin/SortsPage";
+import { EstimatesPage } from "./pages/admin/EstimatesPage";
 import { UndercoverPage } from "./pages/admin/UndercoverPage";
 import { BluffPage } from "./pages/admin/BluffPage";
 
@@ -30,6 +31,7 @@ export function App() {
             <Route path="admin/categories" element={<CategoriesPage />} />
             <Route path="admin/tags" element={<TagsPage />} />
             <Route path="admin/tri" element={<SortsPage />} />
+            <Route path="admin/estimation" element={<EstimatesPage />} />
             <Route path="admin/undercover" element={<UndercoverPage />} />
             <Route path="admin/bluff" element={<BluffPage />} />
             <Route path="confidentialite" element={<PrivacyPage />} />

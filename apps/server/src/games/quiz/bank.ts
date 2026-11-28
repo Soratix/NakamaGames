@@ -6,6 +6,8 @@ import {
   QUESTION_LIMITS,
   matchesTags,
   normalizeAnswer,
+  type EstimateScoring,
+  type QuizQuestionKind,
   type QuizSettings,
   type QuizTag,
 } from "@nakamagames/shared";
@@ -29,8 +31,8 @@ export interface QuizQuestion {
   group?: string;
   /** Texte affiché à la révélation (fiche complète, ex. « Izuku Midoriya — My Hero Academia »). */
   reveal?: string;
-  /** « answer » (défaut) : réponse tapée ; « sort » : éléments à remettre dans l'ordre. */
-  kind?: "answer" | "sort";
+  /** « answer » (défaut) : réponse tapée ; « sort » : éléments à remettre dans l'ordre ; « estimate » : nombre. */
+  kind?: QuizQuestionKind;
   /** Texte affiché en citation (fiches citation / paroles). */
   quote?: string | null;
   /** Questions de tri : éléments dans le BON ordre. */
@@ -40,6 +42,8 @@ export interface QuizQuestion {
     image: string | null;
     detail: string | null;
   }>;
+  /** Questions d'estimation : bonne valeur et barème. */
+  estimate?: EstimateScoring & { unit: string | null; detail: string | null };
 }
 
 /** Question lue dans un fichier ou un formulaire : tags désignés par leur nom. */

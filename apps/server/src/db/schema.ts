@@ -1,4 +1,4 @@
-import { index, jsonb, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
+import { doublePrecision, index, jsonb, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
 
 // Données stockées au strict minimum : identifiant Discord, pseudo, avatar.
 // Pas d'email, pas de jeton Discord (il est révoqué juste après la connexion).
@@ -106,6 +106,27 @@ export const quizSorts = pgTable("quiz_sorts", {
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
+// Questions d'estimation : la réponse est un nombre ; les points dépendent de l'écart entre la
+// proposition et la bonne valeur (en % ou en unités, jusqu'à la tolérance).
+export const quizEstimates = pgTable("quiz_estimates", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  tagIds: uuid("tag_ids").array().notNull().default([]),
+  prompt: text("prompt").notNull(),
+  answer: doublePrecision("answer").notNull(),
+  /** Unité affichée (« marches », « km »), ou null. */
+  unit: text("unit"),
+  /** « percent » : écart relatif ; « absolute » : écart en unités (ex. années). */
+  mode: text("mode").$type<"percent" | "absolute">().notNull().default("percent"),
+  /** Écart à partir duquel on ne marque plus rien. */
+  tolerance: doublePrecision("tolerance").notNull(),
+  /** Précision montrée à la révélation. */
+  detail: text("detail"),
+  image: text("image"),
+  credit: text("credit"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
 // Undercover : paires de mots proches (civils / imposteurs), gérées depuis l'administration.
 export const undercoverPairs = pgTable("undercover_pairs", {
   id: uuid("id").primaryKey().defaultRandom(),
@@ -126,6 +147,7 @@ export type User = typeof users.$inferSelect;
 export type BluffWordRow = typeof bluffWords.$inferSelect;
 export type UndercoverPairRow = typeof undercoverPairs.$inferSelect;
 export type QuizSortRow = typeof quizSorts.$inferSelect;
+export type QuizEstimateRow = typeof quizEstimates.$inferSelect;
 export type QuizTagRow = typeof quizTags.$inferSelect;
 export type QuizCategoryRow = typeof quizCategories.$inferSelect;
 export type QuizCardRow = typeof quizCards.$inferSelect;

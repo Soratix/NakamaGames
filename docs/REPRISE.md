@@ -25,7 +25,9 @@ puis `git log --oneline -15`, pour te remettre dans le contexte.
   question type de leur catégorie → questions générées, une par fiche et par partie) ; catégories
   Personnage, Lieu / monument, Affiche, Drapeau, Logo (image), Citation, Paroles de musique
   (texte) ; **questions de tri** (3 à 6 éléments texte/image, ordre retenu à la fin du chrono,
-  points = part d'éléments bien placés, sans rapidité) ; **un seul tag** par élément, l'hôte inclut
+  points = part d'éléments bien placés, sans rapidité) ; **questions d'estimation** (réponse
+  chiffrée, une proposition verrouillée et cachée, points = 100 × (1 − (écart / tolérance)²) avec
+  tolérance en % ou en unités par question, sans rapidité) ; **un seul tag** par élément, l'hôte inclut
   / exclut des tags en partie.
 - **Prod** : VPS Debian 13 (`ssh vps`, utilisateur soratix, 2 vCPU / 2 Go), Docker Compose dans
   `/opt/nakamagames` (caddy en réseau hôte IPv4/IPv6 + HTTPS auto, app et postgres sur 127.0.0.1),

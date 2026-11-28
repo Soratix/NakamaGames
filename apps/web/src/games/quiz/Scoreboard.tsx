@@ -1,7 +1,10 @@
 import type { QuizSnapshot, RoomPlayer } from "@nakamagames/shared";
 import { Avatar } from "../../components/Avatar";
 
-/** Classement en direct ; met en avant ceux qui ont trouvé la question en cours. */
+/**
+ * Classement en direct ; met en avant ceux qui ont trouvé la question en cours (estimation :
+ * ceux qui ont répondu, sans les points avant la révélation).
+ */
 export function Scoreboard({
   game,
   players,
@@ -21,7 +24,7 @@ export function Scoreboard({
           <li
             key={s.playerId}
             className={`flex items-center gap-2 rounded-lg px-2 py-1.5 text-sm transition ${
-              s.found && showPoints ? "bg-emerald-900/40" : ""
+              s.found && showPoints && s.points !== 0 ? "bg-emerald-900/40" : ""
             } ${p.connected ? "" : "opacity-50"}`}
           >
             <span className="w-5 text-right text-xs text-zinc-500">{i + 1}</span>
@@ -30,7 +33,10 @@ export function Scoreboard({
               {p.displayName}
               {s.playerId === you && <span className="text-zinc-500"> (toi)</span>}
             </span>
-            {showPoints && s.found && (
+            {showPoints && s.found && s.points === null && (
+              <span className="text-xs font-semibold text-emerald-300">✓ répondu</span>
+            )}
+            {showPoints && s.found && s.points !== null && (
               <span className="text-xs font-semibold text-emerald-300">
                 {s.playerId === game.firstFoundBy && "⚡ "}+{s.points}
               </span>

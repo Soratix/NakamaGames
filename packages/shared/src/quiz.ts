@@ -1,5 +1,7 @@
 // Types et règles du quiz partagés entre serveur et client.
 
+import type { EstimateMode } from "./estimate";
+
 export type QuizScoring = "speed" | "fixed";
 
 export interface QuizSettings {
@@ -73,9 +75,9 @@ export type QuizPhase = "countdown" | "question" | "reveal" | "results";
 export interface QuizScore {
   playerId: string;
   score: number;
-  /** A trouvé la question en cours. */
+  /** A trouvé la question en cours (estimation : a répondu). */
   found: boolean;
-  /** Points gagnés sur la question en cours (null si pas trouvé). */
+  /** Points gagnés sur la question en cours (null si pas trouvé, ou estimation pas encore révélée). */
   points: number | null;
 }
 
@@ -103,6 +105,10 @@ export interface QuizSnapshot {
   sortAnswer: QuizSortItem[] | null;
   /** Ordre actuel du joueur (questions de tri), pour retrouver son classement après une reconnexion. */
   yourOrder: string[] | null;
+  /** Proposition du joueur (questions d'estimation), verrouillée une fois envoyée. */
+  yourEstimate: number | null;
+  /** Bonne valeur et propositions de tous (questions d'estimation) : uniquement pendant « reveal ». */
+  estimateReveal: QuizEstimateReveal | null;
   /** Classement (score décroissant). */
   scores: QuizScore[];
   /** Mauvaises propositions (si l'option est activée), question en cours. */
@@ -119,10 +125,30 @@ export interface QuizSortItem {
   detail?: string | null;
 }
 
+export interface QuizEstimateGuess {
+  playerId: string;
+  displayName: string;
+  value: number;
+  points: number;
+}
+
+export interface QuizEstimateReveal {
+  value: number;
+  unit: string | null;
+  mode: EstimateMode;
+  tolerance: number;
+  /** Précision montrée à la révélation (ex. « jusqu'au sommet »). */
+  detail: string | null;
+  /** Propositions, de la plus proche à la plus éloignée. */
+  guesses: QuizEstimateGuess[];
+}
+
+export type QuizQuestionKind = "answer" | "sort" | "estimate";
+
 /** Ce que voient les joueurs d'une question. */
 export interface QuizQuestionView {
-  /** « answer » : réponse tapée ; « sort » : éléments à remettre dans l'ordre. */
-  kind: "answer" | "sort";
+  /** « answer » : réponse tapée ; « sort » : éléments à remettre dans l'ordre ; « estimate » : nombre. */
+  kind: QuizQuestionKind;
   prompt: string;
   imageUrl: string | null;
   /** Texte affiché en citation (citations, paroles). */
@@ -130,6 +156,8 @@ export interface QuizQuestionView {
   tags: string[];
   /** Éléments à ranger (mélangés), questions de tri uniquement. */
   items: QuizSortItem[] | null;
+  /** Unité affichée (questions d'estimation, ex. « marches »), ou null. */
+  unit: string | null;
 }
 
 /** Points d'une question de tri : proportionnels aux éléments bien placés (pas de rapidité). */
@@ -143,10 +171,14 @@ export function quizSortPoints(order: readonly string[], correct: readonly strin
 export type QuizAction =
   | { type: "answer"; text: string }
   /** Nouvel ordre des éléments (questions de tri) : retenu tel quel à la fin du chrono. */
-  | { type: "sort"; order: string[] };
+  | { type: "sort"; order: string[] }
+  /** Proposition chiffrée (questions d'estimation) : une seule, verrouillée. */
+  | { type: "estimate"; text: string };
 
 /** Réponse du serveur à une proposition. */
 export interface QuizAnswerResult {
   correct: boolean;
   points?: number;
+  /** Valeur retenue (questions d'estimation). */
+  value?: number;
 }

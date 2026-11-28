@@ -88,6 +88,38 @@ En partie :
   rapidité ;
 - à la révélation : le bon ordre, les détails, et ✓ / ✗ sur chacun de tes emplacements.
 
+## Questions d'estimation (onglet « Estimation »)
+
+La réponse est un **nombre** (« Combien de marches compte la tour Eiffel ? », « En quelle année
+est sorti Pokémon Rouge ? ») et c'est le plus proche qui marque. Pour chaque question :
+
+- **Bonne réponse** (nombre, décimales permises) et **unité** facultative (« marches », « km »),
+  affichée sous la question et à la révélation ; vide pour une année.
+- **Tolérance** : l'écart à partir duquel on ne marque plus rien, **en %** pour les quantités
+  (±50 % par défaut) ou **en unités** pour les années (ex. ±20 ans) — sinon 1990 pour 1996
+  ne ferait que 0,3 % d'écart.
+- **Précision** facultative montrée à la révélation, **image** facultative.
+- **Tester une proposition** : montre l'écart et les points qu'elle rapporterait.
+
+En partie :
+
+- chaque joueur fait **une seule proposition**, verrouillée dès qu'elle est envoyée ; la question
+  se termine quand tout le monde a répondu (ou à la fin du chrono) ;
+- les propositions restent **cachées** jusqu'à la révélation (le classement montre seulement
+  « ✓ répondu ») ;
+- **points** = 100 × (1 − (écart / tolérance)²), arrondis, 0 au-delà de la tolérance, **sans
+  rapidité**. Ex. tolérance ±50 % : 10 % d'écart → 96, 25 % → 75, 40 % → 36 ;
+- à la révélation : la bonne valeur, puis toutes les propositions de la plus proche à la plus
+  éloignée, avec l'écart et les points de chacun.
+
+Formats acceptés à la saisie : `1 700 000`, `1'700'000`, `1.700.000`, `42,195`, `3.14`,
+`1,5 k`, `2 M`, `3 millions`, `1,2 milliard`, et une unité en fin est ignorée (`330 m`,
+`1665 marches` ; le « m » minuscule veut dire mètres, pas millions). Un aperçu « = 1 700 000 »
+s'affiche avant de valider.
+
+25 questions de départ sont créées par la migration (tags Histoire, Géographie, Sciences, Jeu
+vidéo, Manga, Film, Musique, Sport, Marques).
+
 ## Comment les réponses sont comparées
 
 Le joueur tape librement ; sa réponse est acceptée si elle correspond à l'une des réponses

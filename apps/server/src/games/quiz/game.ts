@@ -4,9 +4,13 @@ import {
   QUIZ_COUNTDOWN_MS,
   QUIZ_POINTS_MAX,
   QUIZ_REVEAL_MS,
+  ESTIMATE_LIMITS,
+  parseEstimate,
+  quizEstimatePoints,
   quizSortPoints,
   quizSpeedPoints,
   type QuizAnswerResult,
+  type QuizEstimateGuess,
   type QuizGuess,
   type QuizPhase,
   type QuizSettings,
@@ -34,6 +38,7 @@ const GUESSES_SHOWN = 30;
 const Action = z.discriminatedUnion("type", [
   z.object({ type: z.literal("answer"), text: z.string().max(QUIZ_ANSWER_MAX * 2) }),
   z.object({ type: z.literal("sort"), order: z.array(z.string().max(64)).max(20) }),
+  z.object({ type: z.literal("estimate"), text: z.string().max(ESTIMATE_LIMITS.input * 2) }),
 ]);
 
 /**
@@ -59,6 +64,8 @@ export class QuizGame implements GameInstance {
   /** Questions de tri : ordre de départ (mélangé, le même pour tous) et ordre de chaque joueur. */
   private shuffled: string[] = [];
   private readonly orders = new Map<string, string[]>();
+  /** Questions d'estimation : proposition de chaque joueur (une seule, verrouillée). */
+  private readonly estimates = new Map<string, number>();
 
   constructor(
     private readonly host: GameHost,
@@ -108,6 +115,7 @@ export class QuizGame implements GameInstance {
     this.firstFoundBy = null;
     this.guesses = [];
     this.orders.clear();
+    this.estimates.clear();
     const q = this.current!;
     this.shuffled = q.kind === "sort" ? shuffleOrder((q.sortItems ?? []).map((i) => i.id)) : [];
     this.enter("question", this.settings.timePerQuestion * 1000, () => this.reveal());
@@ -124,6 +132,14 @@ export class QuizGame implements GameInstance {
         this.scores.set(p.id, (this.scores.get(p.id) ?? 0) + points);
       }
     }
+    // Estimation : points selon l'écart de chaque proposition (sans rapidité).
+    if (q?.kind === "estimate" && q.estimate && this.phase === "question") {
+      for (const [playerId, value] of this.estimates) {
+        const points = quizEstimatePoints(value, q.estimate);
+        this.found.set(playerId, points);
+        this.scores.set(playerId, (this.scores.get(playerId) ?? 0) + points);
+      }
+    }
     this.enter("reveal", this.timings.revealMs, () => this.nextQuestion());
   }
 
@@ -134,10 +150,15 @@ export class QuizGame implements GameInstance {
     this.host.finished();
   }
 
-  /** Tous les joueurs connectés ont trouvé : inutile d'attendre la fin du chrono. */
+  /** Joueurs qui ont fini la question en cours : trouvé, ou proposé une estimation. */
+  private get done(): ReadonlyMap<string, number> {
+    return this.current?.kind === "estimate" ? this.estimates : this.found;
+  }
+
+  /** Tous les joueurs connectés ont fini : inutile d'attendre la fin du chrono. */
   private everyoneFound(): boolean {
     const connected = this.host.players().filter((p) => p.connected);
-    return connected.length > 0 && connected.every((p) => this.found.has(p.id));
+    return connected.length > 0 && connected.every((p) => this.done.has(p.id));
   }
 
   action(playerId: string, payload: unknown): QuizAnswerResult {
@@ -158,6 +179,21 @@ export class QuizGame implements GameInstance {
       return { correct: false };
     }
     if (question.kind === "sort") throw new RoomError("invalid");
+
+    if (parsed.data.type === "estimate" || question.kind === "estimate") {
+      if (parsed.data.type !== "estimate" || question.kind !== "estimate") {
+        throw new RoomError("invalid");
+      }
+      // Une seule proposition : la première est verrouillée.
+      const locked = this.estimates.get(playerId);
+      if (locked !== undefined) return { correct: false, value: locked };
+      const value = parseEstimate(parsed.data.text.slice(0, ESTIMATE_LIMITS.input));
+      if (value === null) throw new RoomError("invalid");
+      this.estimates.set(playerId, value);
+      if (this.everyoneFound()) this.reveal();
+      else this.host.changed();
+      return { correct: false, value };
+    }
 
     const text = parsed.data.text.trim().slice(0, QUIZ_ANSWER_MAX);
     if (!text) throw new RoomError("invalid");
@@ -202,13 +238,29 @@ export class QuizGame implements GameInstance {
 
   allowChat(_playerId: string, text: string): boolean {
     const question = this.current;
-    if (this.phase !== "question" || !question || question.kind === "sort") return true;
+    // Seules les questions à réponse tapée ont une réponse à protéger dans le chat.
+    if (this.phase !== "question" || !question || (question.kind ?? "answer") !== "answer") {
+      return true;
+    }
     return !revealsAnswer(text, question.answers);
   }
 
   playersChanged() {
-    if (this.phase === "question" && this.found.size > 0 && this.everyoneFound()) this.reveal();
+    if (this.phase === "question" && this.done.size > 0 && this.everyoneFound()) this.reveal();
     else this.host.changed();
+  }
+
+  /** Propositions d'estimation, de la plus proche à la plus éloignée (révélation). */
+  private estimateGuesses(answer: number): QuizEstimateGuess[] {
+    const names = new Map(this.host.players().map((p) => [p.id, p.displayName]));
+    return [...this.estimates]
+      .map(([playerId, value]) => ({
+        playerId,
+        displayName: names.get(playerId) ?? "?",
+        value,
+        points: this.found.get(playerId) ?? 0,
+      }))
+      .sort((a, b) => Math.abs(a.value - answer) - Math.abs(b.value - answer));
   }
 
   snapshotFor(playerId: string): QuizSnapshot {
@@ -216,6 +268,8 @@ export class QuizGame implements GameInstance {
     const showQuestion = (this.phase === "question" || this.phase === "reveal") && q;
     const showAnswer = this.phase === "reveal" && q;
     const isSort = q?.kind === "sort";
+    const estimate = q?.kind === "estimate" ? q.estimate : undefined;
+    const live = this.phase === "question" || this.phase === "reveal";
     const item = (i: NonNullable<QuizQuestion["sortItems"]>[number], withDetail: boolean) => ({
       id: i.id,
       text: i.text,
@@ -232,28 +286,43 @@ export class QuizGame implements GameInstance {
       durationMs: this.durationMs,
       question: showQuestion
         ? {
-            kind: isSort ? "sort" : "answer",
+            kind: q.kind ?? "answer",
             prompt: q.prompt,
             imageUrl: q.image ? this.mediaUrl(q.image) : null,
             quote: q.quote ?? null,
             tags: q.tags.map(this.tagName).filter((n): n is string => !!n),
             // Ordre de départ mélangé, sans les détails (ils trahiraient la réponse).
             items: isSort ? this.shuffled.map((id) => item(byId.get(id)!, false)) : null,
+            unit: estimate?.unit ?? null,
           }
         : null,
-      answer: showAnswer && !isSort ? (q.reveal ?? q.answers[0]!) : null,
+      answer: showAnswer && (q.kind ?? "answer") === "answer" ? (q.reveal ?? q.answers[0]!) : null,
       sortAnswer: showAnswer && isSort ? (q.sortItems ?? []).map((i) => item(i, true)) : null,
       yourOrder:
         isSort && (this.phase === "question" || this.phase === "reveal")
           ? (this.orders.get(playerId) ?? this.shuffled)
+          : null,
+      yourEstimate: estimate && live ? (this.estimates.get(playerId) ?? null) : null,
+      estimateReveal:
+        estimate && this.phase === "reveal"
+          ? {
+              value: estimate.answer,
+              unit: estimate.unit,
+              mode: estimate.mode,
+              tolerance: estimate.tolerance,
+              detail: estimate.detail,
+              guesses: this.estimateGuesses(estimate.answer),
+            }
           : null,
       scores: this.host
         .players()
         .map((p) => ({
           playerId: p.id,
           score: this.scores.get(p.id) ?? 0,
-          found: this.found.has(p.id),
-          points: this.found.get(p.id) ?? null,
+          // Estimation en cours : on montre qui a répondu, pas encore les points.
+          found:
+            estimate && this.phase === "question" ? this.estimates.has(p.id) : this.found.has(p.id),
+          points: estimate && this.phase === "question" ? null : (this.found.get(p.id) ?? null),
         }))
         .sort((a, b) => b.score - a.score),
       guesses: this.phase === "question" || this.phase === "reveal" ? [...this.guesses] : [],

@@ -55,6 +55,9 @@ export function roomActions(socket: AppSocket) {
     /** Nouvel ordre des éléments (questions de tri) : retenu à la fin du chrono. */
     sort: (order: string[]) =>
       request<GameActionResult>((cb) => s().emit("game:action", { type: "sort", order }, cb)),
+    /** Proposition chiffrée (questions d'estimation) : une seule, verrouillée. */
+    estimate: (text: string) =>
+      request<GameActionResult>((cb) => s().emit("game:action", { type: "estimate", text }, cb)),
   };
 }
 

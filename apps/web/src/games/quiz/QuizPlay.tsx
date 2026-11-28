@@ -4,6 +4,7 @@ import { errorMessage, type RoomActions } from "../../realtime/roomActions";
 import { useCountdown } from "../../realtime/useCountdown";
 import { Scoreboard } from "./Scoreboard";
 import { SortBoard, SortReveal } from "./SortBoard";
+import { EstimateBoard, EstimateReveal } from "./EstimateBoard";
 
 type Feedback = { kind: "wrong"; text: string } | { kind: "error"; text: string } | null;
 
@@ -103,6 +104,9 @@ export function QuizPlay({
                 </blockquote>
               )}
               <p className="text-xl font-semibold sm:text-2xl">{game.question.prompt}</p>
+              {game.question.unit && game.phase === "question" && (
+                <p className="-mt-2 text-sm text-zinc-400">Réponse en {game.question.unit}</p>
+              )}
               {game.phase === "question" ? (
                 <p className="font-mono text-sm text-zinc-400 tabular-nums">{seconds} s</p>
               ) : game.answer ? (
@@ -130,7 +134,18 @@ export function QuizPlay({
           points={me?.points ?? null}
         />
       )}
-      {game.phase === "question" && game.question?.kind !== "sort" && (
+      {game.phase === "question" && game.question?.kind === "estimate" && (
+        <EstimateBoard
+          key={game.index}
+          locked={game.yourEstimate}
+          unit={game.question.unit}
+          actions={actions}
+        />
+      )}
+      {game.phase === "reveal" && game.estimateReveal && (
+        <EstimateReveal reveal={game.estimateReveal} players={players} you={you} />
+      )}
+      {game.phase === "question" && game.question?.kind === "answer" && (
         <AnswerInput key={game.index} found={found} points={me?.points ?? null} actions={actions} />
       )}
 
