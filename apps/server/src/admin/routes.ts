@@ -17,6 +17,7 @@ import type { QuestionData } from "../games/quiz/service";
 import { IMAGE_MAX_INPUT_BYTES, ImageError, processImage, randomImagePath } from "../media/images";
 import { LocalMediaStore, assertSafePath } from "../media/store";
 import { cardRoutes, sortRoutes, tagRoutes } from "./cards-routes";
+import { bluffRoutes } from "./bluff-routes";
 import { undercoverRoutes } from "./undercover-routes";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -95,6 +96,7 @@ export async function adminRoutes(app: FastifyInstance, ctx: AppContext) {
     await tagRoutes(admin, ctx);
     await sortRoutes(admin, ctx);
     await undercoverRoutes(admin, ctx);
+    await bluffRoutes(admin, ctx);
 
     admin.get("/api/admin/quiz/questions", async (): Promise<AdminQuestionList> => quiz.list());
 

@@ -5,6 +5,7 @@ import type { SessionStore } from "./auth/sessions";
 import type { RoomManager } from "./rooms/manager";
 import type { QuizService } from "./games/quiz/service";
 import type { UndercoverService } from "./games/undercover/service";
+import type { BluffService } from "./games/bluff/service";
 
 /** Dépendances partagées par les routes et le temps réel (facilite les tests). */
 export interface AppContext {
@@ -17,4 +18,6 @@ export interface AppContext {
   quiz: QuizService;
   /** Paires de mots d'Undercover. */
   undercover: UndercoverService;
+  /** Mots du Bluff. */
+  bluff: BluffService;
 }

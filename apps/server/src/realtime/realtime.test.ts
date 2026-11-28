@@ -24,6 +24,8 @@ import { createQuizModule } from "../games/quiz/module";
 import { QuizService } from "../games/quiz/service";
 import { UndercoverService } from "../games/undercover/service";
 import { WordBank } from "../games/undercover/words";
+import { BluffService } from "../games/bluff/service";
+import { BluffWordBank } from "../games/bluff/words";
 import { LocalMediaStore } from "../media/store";
 import { createRealtime } from "./index";
 
@@ -91,6 +93,7 @@ beforeAll(async () => {
     }),
     quiz: new QuizService({} as AppContext["db"], quizBank, new LocalMediaStore("unused")),
     undercover: new UndercoverService({} as AppContext["db"], new WordBank()),
+    bluff: new BluffService({} as AppContext["db"], new BluffWordBank()),
   };
   const app = await buildApp(ctx);
   const ioServer = createRealtime(app, ctx);

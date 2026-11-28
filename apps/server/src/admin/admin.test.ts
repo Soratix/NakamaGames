@@ -15,6 +15,8 @@ import { QuestionBank } from "../games/quiz/bank";
 import { QuizService } from "../games/quiz/service";
 import { UndercoverService } from "../games/undercover/service";
 import { WordBank } from "../games/undercover/words";
+import { BluffService } from "../games/bluff/service";
+import { BluffWordBank } from "../games/bluff/words";
 import { LocalMediaStore } from "../media/store";
 import { RoomManager } from "../rooms/manager";
 
@@ -64,6 +66,7 @@ beforeAll(async () => {
     rooms: new RoomManager({ games: new Map() }),
     quiz: new QuizService({} as AppContext["db"], bank, new LocalMediaStore(mediaDir)),
     undercover: new UndercoverService({} as AppContext["db"], new WordBank()),
+    bluff: new BluffService({} as AppContext["db"], new BluffWordBank()),
   };
   app = await buildApp(ctx);
 });
@@ -188,5 +191,24 @@ describe("administration d'Undercover", () => {
     expect(same.json().error).toMatch(/différents/);
     const long = await post({ wordA: "x".repeat(41), wordB: "y" });
     expect(long.statusCode).toBe(400);
+  });
+});
+
+describe("administration du Bluff", () => {
+  it("réserve les mots aux admins et les valide avant enregistrement", async () => {
+    const notAdmin = await app.inject({ url: "/api/admin/bluff/words", headers: as("player") });
+    expect(notAdmin.statusCode).toBe(403);
+    const post = (payload: unknown) =>
+      app.inject({
+        method: "POST",
+        url: "/api/admin/bluff/words",
+        headers: { ...as("admin"), origin: ORIGIN },
+        payload: payload as object,
+      });
+    const empty = await post({ word: "Callipyge", definition: "  " });
+    expect(empty.statusCode).toBe(400);
+    const long = await post({ word: "Callipyge", definition: "x".repeat(201) });
+    expect(long.statusCode).toBe(400);
+    expect(long.json().error).toMatch(/200 caractères/);
   });
 });

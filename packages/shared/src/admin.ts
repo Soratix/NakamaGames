@@ -170,3 +170,15 @@ export interface AdminUndercoverPair extends UndercoverPairInput {
   id: string;
   createdAt: string;
 }
+
+// --- Bluff : mots rares et leur définition ---
+
+export interface BluffWordInput {
+  word: string;
+  definition: string;
+}
+
+export interface AdminBluffWord extends BluffWordInput {
+  id: string;
+  createdAt: string;
+}

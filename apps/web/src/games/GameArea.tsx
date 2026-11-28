@@ -1,4 +1,5 @@
 import type {
+  BluffSettings,
   GameSnapshot,
   ListeSettings,
   QuizSettings,
@@ -6,6 +7,7 @@ import type {
   UndercoverSettings,
 } from "@nakamagames/shared";
 import type { ActionResult, RoomActions } from "../realtime/roomActions";
+import { BluffArea } from "./bluff/BluffArea";
 import { ListeArea } from "./liste/ListeArea";
 import { QuizArea } from "./quiz/QuizArea";
 import { UndercoverArea } from "./undercover/UndercoverArea";
@@ -24,6 +26,18 @@ export function GameArea({
   actions: RoomActions;
   onResult: (res: ActionResult) => void;
 }) {
+  if (state.gameId === "bluff") {
+    return (
+      <BluffArea
+        state={state}
+        you={you}
+        game={game?.gameId === "bluff" ? game : null}
+        settings={state.gameSettings as BluffSettings}
+        actions={actions}
+        onResult={onResult}
+      />
+    );
+  }
   if (state.gameId === "liste") {
     return (
       <ListeArea

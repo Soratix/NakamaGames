@@ -10,6 +10,8 @@ import type {
   CategoryInput,
   AdminQuestion,
   AdminUndercoverPair,
+  AdminBluffWord,
+  BluffWordInput,
   AdminQuestionList,
   ImageUploadResult,
   ImportResult,
@@ -113,6 +115,14 @@ export const adminApi = {
   removeUndercoverPair: (id: string) => call<void>("DELETE", `/api/admin/undercover/pairs/${id}`),
   importUndercover: (text: string) =>
     call<ImportResult>("POST", "/api/admin/undercover/import", { text }),
+
+  bluffWords: () => call<{ words: AdminBluffWord[] }>("GET", "/api/admin/bluff/words"),
+  saveBluffWord: (id: string | null, w: BluffWordInput) =>
+    id
+      ? call<AdminBluffWord>("PUT", `/api/admin/bluff/words/${id}`, w)
+      : call<AdminBluffWord>("POST", "/api/admin/bluff/words", w),
+  removeBluffWord: (id: string) => call<void>("DELETE", `/api/admin/bluff/words/${id}`),
+  importBluff: (text: string) => call<ImportResult>("POST", "/api/admin/bluff/import", { text }),
 };
 
 /** Lien de connexion : navigation complète vers le serveur, qui redirige vers Discord. */

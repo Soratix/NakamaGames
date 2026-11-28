@@ -114,7 +114,16 @@ export const undercoverPairs = pgTable("undercover_pairs", {
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
+// Bluff : mots rares et leur vraie définition, gérés depuis l'administration.
+export const bluffWords = pgTable("bluff_words", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  word: text("word").notNull(),
+  definition: text("definition").notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
 export type User = typeof users.$inferSelect;
+export type BluffWordRow = typeof bluffWords.$inferSelect;
 export type UndercoverPairRow = typeof undercoverPairs.$inferSelect;
 export type QuizSortRow = typeof quizSorts.$inferSelect;
 export type QuizTagRow = typeof quizTags.$inferSelect;

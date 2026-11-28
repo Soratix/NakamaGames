@@ -39,6 +39,11 @@ export async function roomRoutes(app: FastifyInstance, ctx: AppContext) {
     count: ctx.undercover.words.size,
   }));
 
+  /** Nombre de mots du Bluff (pour les réglages de partie). */
+  app.get("/api/games/bluff/count", async (): Promise<{ count: number }> => ({
+    count: ctx.bluff.words.size,
+  }));
+
   /** Aperçu d'un salon avant de le rejoindre (lien d'invitation). */
   app.get<{ Params: { code: string } }>(
     "/api/rooms/:code",

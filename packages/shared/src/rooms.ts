@@ -104,7 +104,8 @@ export type RoomErrorCode =
   | "not_your_turn"
   | "own_word"
   | "too_few_players"
-  | "found_theme";
+  | "found_theme"
+  | "no_bluff_words";
 
 export const ROOM_ERROR_MESSAGES: Record<RoomErrorCode, string> = {
   invalid: "Requête invalide.",
@@ -127,6 +128,7 @@ export const ROOM_ERROR_MESSAGES: Record<RoomErrorCode, string> = {
   own_word: "Ton indice ne peut pas contenir ton mot 😉",
   too_few_players: "Pas assez de joueurs pour lancer la partie.",
   found_theme: "Le thème de ce joueur a déjà été trouvé.",
+  no_bluff_words: "Aucun mot disponible pour le Bluff.",
 };
 
 export type RoomLeftReason = "kicked" | "replaced";

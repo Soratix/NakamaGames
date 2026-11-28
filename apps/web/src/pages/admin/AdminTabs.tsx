@@ -10,9 +10,10 @@ const TABS = [
   { to: "/admin/categories", label: "Catégories" },
   { to: "/admin/tags", label: "Tags" },
   { to: "/admin/undercover", label: "Undercover" },
+  { to: "/admin/bluff", label: "Bluff" },
 ];
 
-/** Onglets de l'administration (quiz, Undercover). */
+/** Onglets de l'administration (quiz, Undercover, Bluff). */
 export function AdminTabs() {
   return (
     <nav className="flex gap-1 border-b border-zinc-800" aria-label="Administration">

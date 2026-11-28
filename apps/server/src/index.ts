@@ -3,6 +3,9 @@ import { dbConnection, loadConfig } from "./config";
 import { QuestionBank, parseQuestionDir } from "./games/quiz/bank";
 import { createQuizModule } from "./games/quiz/module";
 import { QuizService } from "./games/quiz/service";
+import { createBluffModule } from "./games/bluff/module";
+import { BluffService } from "./games/bluff/service";
+import { BluffWordBank } from "./games/bluff/words";
 import { createListeModule } from "./games/liste/module";
 import { createUndercoverModule } from "./games/undercover/module";
 import { UndercoverService } from "./games/undercover/service";
@@ -63,6 +66,11 @@ const words = new WordBank();
 const undercover = new UndercoverService(database.db, words);
 await undercover.reload();
 
+// Mots du Bluff : en base (mots de départ insérés par la migration).
+const bluffWords = new BluffWordBank();
+const bluff = new BluffService(database.db, bluffWords);
+await bluff.reload();
+
 const ctx: AppContext = {
   config,
   db: database.db,
@@ -77,16 +85,18 @@ const ctx: AppContext = {
       ["quiz", createQuizModule({ bank: quizBank, mediaBaseUrl: media.publicBase })],
       ["undercover", createUndercoverModule({ words })],
       ["liste", createListeModule()],
+      ["bluff", createBluffModule({ words: bluffWords })],
     ]),
   }),
   quiz,
   undercover,
+  bluff,
 };
 
 const app = await buildApp(ctx);
 for (const note of startupNotes) app.log.info(note);
 app.log.info(
-  `quiz : ${quizBank.size} question(s), ${quizBank.tags().length} tag(s) utilisé(s) ; undercover : ${words.size} paire(s) ; images : ${media.kind === "ftp" ? `FTP → ${media.publicBase}` : `locales (${config.MEDIA_LOCAL_DIR})`} ; ${config.ADMIN_DISCORD_IDS.length} admin(s)`,
+  `quiz : ${quizBank.size} question(s), ${quizBank.tags().length} tag(s) utilisé(s) ; undercover : ${words.size} paire(s) ; bluff : ${bluffWords.size} mot(s) ; images : ${media.kind === "ftp" ? `FTP → ${media.publicBase}` : `locales (${config.MEDIA_LOCAL_DIR})`} ; ${config.ADMIN_DISCORD_IDS.length} admin(s)`,
 );
 const io = createRealtime(app, ctx);
 
