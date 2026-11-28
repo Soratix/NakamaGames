@@ -362,7 +362,7 @@ function JudgePanel({
             <button
               type="button"
               onClick={() => void send({ type: "judge", fits: false })}
-              className="rounded-xl bg-zinc-700 px-6 py-2 font-semibold text-white transition hover:bg-zinc-600"
+              className="rounded-xl bg-red-700 px-6 py-2 font-semibold text-white transition hover:bg-red-600"
             >
               Non
             </button>
@@ -371,7 +371,11 @@ function JudgePanel({
       ) : (
         mine && (
           <p className="text-zinc-300">
-            Tu as répondu <strong>{mine.fits ? "oui" : "non"}</strong>.
+            Tu as répondu{" "}
+            <strong className={mine.fits ? "text-emerald-300" : "text-red-400"}>
+              {mine.fits ? "oui" : "non"}
+            </strong>
+            .
           </p>
         )
       )}
@@ -449,7 +453,7 @@ export function GuessHistory({
   return (
     <section className="flex flex-col gap-1 rounded-xl border border-zinc-800 bg-zinc-900 p-3 text-sm">
       <h3 className="font-semibold text-zinc-300">Propositions de thèmes</h3>
-      <ul className="flex flex-col gap-1">
+      <ul className="flex max-h-48 flex-col gap-1 overflow-y-auto">
         {[...guesses].reverse().map((g, i) => (
           <li key={i} className="text-zinc-300">
             {g.correct === true
