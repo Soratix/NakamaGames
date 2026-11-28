@@ -1,6 +1,6 @@
 // Comparaison tolérante des réponses du quiz (texte libre).
-// « Les Misérables », « les miserables », « miserable » et « Les Miserabels » sont acceptés ;
-// les nombres doivent être exacts (« 1789 » ≠ « 1798 »).
+// « Les Misérables », « les miserables », « miserable » (s final gratuit) et « Les Miserabels »
+// (1 faute) sont acceptés ; les nombres doivent être exacts (« 1789 » ≠ « 1798 »).
 
 /** Articles retirés en début de réponse. */
 const LEADING_ARTICLES = /^(le|la|les|l|un|une|des|du|de|d|the|a|an)\s+/;
@@ -20,15 +20,25 @@ export function normalizeAnswer(input: string): string {
     .trim();
 }
 
+/**
+ * Pluriel gratuit : le « s » ou « x » final de chaque mot de 4 lettres ou plus est retiré
+ * (« miserable » = « miserables », « jeu » = « jeux » ; « bu » ≠ « bus », mot trop court).
+ */
+const dropPlural = (s: string) => s.replace(/\b([a-z]{3,})[sx]\b/g, "$1");
+
 /** Version sans espaces (« new york » = « newyork » = « new-york »). */
 const compact = (s: string) => s.replace(/ /g, "");
 
-/** Nombre de fautes de frappe tolérées selon la longueur de la réponse attendue. */
+/** Forme comparée : normalisée, sans pluriel final, sans espaces. */
+const comparable = (s: string) => compact(dropPlural(normalizeAnswer(s)));
+
+/**
+ * Nombre de fautes de frappe tolérées selon la longueur (sans espaces) de la réponse attendue :
+ * une faute par tranche complète de 8 lettres, 2 au maximum. « Deku » ou « Pikachu » doivent
+ * être exacts, « Midoriya Izuku » en accepte une.
+ */
 export function typoTolerance(length: number): number {
-  if (length <= 3) return 0;
-  if (length <= 5) return 1;
-  if (length <= 10) return 2;
-  return 3;
+  return Math.min(2, Math.floor(length / 8));
 }
 
 /**
@@ -61,10 +71,10 @@ export function editDistance(a: string, b: string, max = Infinity): number {
 
 /** La proposition correspond-elle à l'une des réponses acceptées ? */
 export function isCorrectAnswer(input: string, accepted: readonly string[]): boolean {
-  const guess = compact(normalizeAnswer(input));
+  const guess = comparable(input);
   if (!guess) return false;
   return accepted.some((answer) => {
-    const expected = compact(normalizeAnswer(answer));
+    const expected = comparable(answer);
     if (!expected) return false;
     if (guess === expected) return true;
     if (/^\d+$/.test(expected)) return false; // nombres : exacts

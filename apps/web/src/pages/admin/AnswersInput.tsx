@@ -118,8 +118,9 @@ export function AnswersInput({
       {!compact && (
         <p className="text-xs text-zinc-500">
           ★ = réponse affichée à la révélation. Pas besoin d'ajouter les variantes d'accents, de
-          majuscules ou d'article (« la », « les »…), ni les petites fautes de frappe : elles sont
-          déjà tolérées. Ajoute plutôt les surnoms, sigles et titres alternatifs.
+          majuscules, d'article (« la », « les »…) ou de pluriel : ils sont ignorés. Les fautes de
+          frappe ne sont tolérées qu'à partir de 8 lettres (1 faute, 2 dès 16). Ajoute plutôt les
+          surnoms, sigles et titres alternatifs.
         </p>
       )}
 

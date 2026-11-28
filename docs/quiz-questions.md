@@ -95,7 +95,10 @@ listées, en ignorant :
 
 - les majuscules, les accents, la ponctuation et les espaces (`saint exupery` = `Saint-Exupéry`) ;
 - l'article de tête : le, la, les, l', un, une, des, du, de, d', the, a, an ;
-- les fautes de frappe : aucune jusqu'à 3 lettres, 1 jusqu'à 5, 2 jusqu'à 10, 3 au-delà ;
+- le **s ou x final** des mots de 4 lettres ou plus (`miserable` = `Les Misérables`) ;
+- les fautes de frappe (lettres comptées sans les espaces) : **aucune en dessous de 8 lettres**,
+  1 de 8 à 15 lettres, 2 à partir de 16 (`Deku` et `Pikachu` doivent être exacts,
+  `Midorya Izuku` est accepté pour `Midoriya Izuku`) ;
 - **sauf pour les nombres**, qui doivent être exacts (`1789` ≠ `1798`).
 
 Inutile donc d'ajouter les variantes d'accents ou de majuscules : ajoute plutôt les surnoms,

@@ -36,17 +36,34 @@ describe("isCorrectAnswer", () => {
     ok("newyork", "New York");
   });
 
-  it("tolère les fautes de frappe selon la longueur", () => {
+  it("tolère une faute par tranche de 8 lettres, 2 au maximum", () => {
     ok("Canbera", "Canberra"); // 1 faute sur 8 lettres
     ok("Misérabels", "Les Misérables"); // inversion
-    ok("Pari", "Paris"); // 1 faute sur 5
+    ok("Midorya Izuku", "Midoriya Izuku"); // 1 faute sur 13
+    ko("Midorya Izuk", "Midoriya Izuku"); // 2 fautes sur 13
+    ok("Antoine de Saint Exupry", "Antoine de Saint-Exupéry"); // 1 faute sur 21
+    ok("Antoine de Sant Exupry", "Antoine de Saint-Exupéry"); // 2 fautes sur 21
+    ko("Antoin de Sant Exupry", "Antoine de Saint-Exupéry"); // 3 fautes : plafond à 2
     ko("Pa", "Paris");
     ko("Rome", "Oslo");
   });
 
-  it("n'accepte aucune faute sur les réponses très courtes", () => {
+  it("n'accepte aucune faute en dessous de 8 lettres", () => {
     ok("Or", "Or");
     ko("Os", "Or");
+    ok("Deku", "Deku");
+    ko("Dekou", "Deku");
+    ko("Pikachy", "Pikachu");
+  });
+
+  it("ne compte pas le s ou x final comme une faute", () => {
+    ok("miserable", "Les Misérables");
+    ok("Les Simpson", "Les Simpsons");
+    ok("cheveu", "cheveux");
+    ok("jeu", "jeux");
+    ok("Dekus", "Deku");
+    ko("bu", "bus"); // mot de 3 lettres : le s compte
+    ko("Pikachus", "Pikachy"); // le s est gratuit, pas la faute
   });
 
   it("exige les nombres exacts", () => {
