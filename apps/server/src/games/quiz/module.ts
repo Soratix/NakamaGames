@@ -47,7 +47,7 @@ export function createQuizModule({ bank, mediaBaseUrl, timings }: QuizModuleOpti
     mergeSettings(current, patch) {
       const parsed = SettingsPatch.safeParse(patch);
       if (!parsed.success) throw new RoomError("invalid");
-      const next: QuizSettings = { ...current, ...parsed.data };
+      const next: QuizSettings = { ...(current as QuizSettings), ...parsed.data };
       // On ne garde que les tags existants (dédoublonnés) ; un tag ne peut pas être à la fois
       // inclus et exclu : la dernière modification l'emporte.
       const clean = (list: string[]) => [...new Set(list)].filter((t) => bank.hasTag(t));
@@ -63,7 +63,8 @@ export function createQuizModule({ bank, mediaBaseUrl, timings }: QuizModuleOpti
 
     create(host, settings, memory) {
       const played = (memory.get(PLAYED_KEY) as Set<string> | undefined) ?? new Set<string>();
-      const questions = bank.pick(settings, settings.questionCount, played);
+      const quizSettings = settings as QuizSettings;
+      const questions = bank.pick(quizSettings, quizSettings.questionCount, played);
       if (questions.length === 0) throw new RoomError("no_questions");
 
       // Mémorise les questions posées pour ne pas les reproposer aux prochaines parties.
@@ -76,7 +77,7 @@ export function createQuizModule({ bank, mediaBaseUrl, timings }: QuizModuleOpti
 
       return new QuizGame(
         host,
-        settings,
+        quizSettings,
         questions,
         mediaUrl,
         (id) => bank.tagName(id),

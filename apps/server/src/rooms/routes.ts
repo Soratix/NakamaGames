@@ -34,6 +34,11 @@ export async function roomRoutes(app: FastifyInstance, ctx: AppContext) {
     },
   );
 
+  /** Nombre de paires de mots d'Undercover (pour les réglages de partie). */
+  app.get("/api/games/undercover/count", async (): Promise<{ count: number }> => ({
+    count: ctx.undercover.words.size,
+  }));
+
   /** Aperçu d'un salon avant de le rejoindre (lien d'invitation). */
   app.get<{ Params: { code: string } }>(
     "/api/rooms/:code",

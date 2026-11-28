@@ -1,8 +1,9 @@
 import {
   ROOM_ERROR_MESSAGES,
   type AckResult,
+  type GameAction,
   type GameActionResult,
-  type GameSettings,
+  type GameSettingsPatch,
   type JoinResult,
   type RoomErrorCode,
   type RoomSettings,
@@ -42,8 +43,11 @@ export function roomActions(socket: AppSocket) {
       request((cb) => s().emit("room:transfer-host", { playerId }, cb)),
     chat: (text: string) => request((cb) => s().emit("chat:send", { text }, cb)),
 
-    gameSettings: (patch: Partial<GameSettings>) =>
+    gameSettings: (patch: GameSettingsPatch) =>
       request((cb) => s().emit("game:settings", patch, cb)),
+    /** Action de jeu quelconque (ex. indice ou vote d'Undercover). */
+    play: (payload: GameAction) =>
+      request<GameActionResult>((cb) => s().emit("game:action", payload, cb)),
     startGame: () => request((cb) => s().emit("game:start", cb)),
     stopGame: () => request((cb) => s().emit("game:stop", cb)),
     answer: (text: string) =>

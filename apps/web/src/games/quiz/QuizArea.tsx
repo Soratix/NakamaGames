@@ -15,12 +15,14 @@ export function QuizArea({
   state,
   you,
   game,
+  settings,
   actions,
   onResult,
 }: {
   state: RoomState;
   you: string;
   game: QuizSnapshot | null;
+  settings: QuizSettings;
   actions: RoomActions;
   /** Affiche l'erreur éventuelle renvoyée par une action. */
   onResult: (res: ActionResult) => void;
@@ -38,7 +40,7 @@ export function QuizArea({
       {game?.phase === "results" && <QuizResults game={game} players={players} you={you} />}
 
       <QuizSettingsPanel
-        settings={state.gameSettings}
+        settings={settings}
         editable={isHost}
         onChange={(patch: Partial<QuizSettings>) => void actions.gameSettings(patch).then(onResult)}
       />

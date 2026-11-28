@@ -39,8 +39,8 @@ export class Room {
   hostId: string;
   settings: RoomSettings;
   status: RoomStatus = "lobby";
-  /** Réglages de la partie (propres au jeu du salon). */
-  gameSettings: GameSettings = { ...DEFAULT_QUIZ_SETTINGS, includeTags: [], excludeTags: [] };
+  /** Réglages de la partie (propres au jeu du salon, fixés par son module à la création). */
+  gameSettings: GameSettings = structuredClone(DEFAULT_QUIZ_SETTINGS);
   /** Partie en cours, ou terminée (résultats affichés) ; null avant la première partie. */
   game: GameInstance | null = null;
   /** Mémoire du jeu d'une partie à l'autre (ex. questions déjà posées). */
@@ -197,11 +197,7 @@ export class Room {
       hostId: this.hostId,
       status: this.status,
       ...this.settings,
-      gameSettings: {
-        ...this.gameSettings,
-        includeTags: [...this.gameSettings.includeTags],
-        excludeTags: [...this.gameSettings.excludeTags],
-      },
+      gameSettings: structuredClone(this.gameSettings),
       players: this.playerList(),
     };
   }

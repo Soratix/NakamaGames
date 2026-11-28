@@ -9,11 +9,13 @@ import type {
   SortInput,
   CategoryInput,
   AdminQuestion,
+  AdminUndercoverPair,
   AdminQuestionList,
   ImageUploadResult,
   ImportResult,
   MeResponse,
   QuestionInput,
+  UndercoverPairInput,
 } from "@nakamagames/shared";
 
 // Petites fonctions d'appel à l'API. Les cookies de session (même origine) partent automatiquement.
@@ -101,6 +103,16 @@ export const adminApi = {
       ? call<AdminSort>("PUT", `/api/admin/quiz/sorts/${id}`, s)
       : call<AdminSort>("POST", "/api/admin/quiz/sorts", s),
   removeSort: (id: string) => call<void>("DELETE", `/api/admin/quiz/sorts/${id}`),
+
+  undercoverPairs: () =>
+    call<{ pairs: AdminUndercoverPair[] }>("GET", "/api/admin/undercover/pairs"),
+  saveUndercoverPair: (id: string | null, p: UndercoverPairInput) =>
+    id
+      ? call<AdminUndercoverPair>("PUT", `/api/admin/undercover/pairs/${id}`, p)
+      : call<AdminUndercoverPair>("POST", "/api/admin/undercover/pairs", p),
+  removeUndercoverPair: (id: string) => call<void>("DELETE", `/api/admin/undercover/pairs/${id}`),
+  importUndercover: (text: string) =>
+    call<ImportResult>("POST", "/api/admin/undercover/import", { text }),
 };
 
 /** Lien de connexion : navigation complète vers le serveur, qui redirige vers Discord. */

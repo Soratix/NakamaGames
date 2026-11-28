@@ -4,7 +4,7 @@
 // Le serveur revalide malgré tout chaque donnée reçue (un client peut être modifié).
 
 import type { Ack, ChatMessage, RoomLeftReason, RoomSettings, RoomState } from "./rooms";
-import type { QuizAction, QuizAnswerResult, QuizSettings, QuizSnapshot } from "./quiz";
+import type { GameAction, GameActionResult, GameSettingsPatch, GameSnapshot } from "./games";
 
 export interface ServerHello {
   serverVersion: string;
@@ -16,12 +16,6 @@ export interface SocketAuth {
   /** Jeton secret propre au navigateur d'un invité (localStorage). Jamais diffusé aux autres. */
   guestToken?: string;
 }
-
-/** État de la partie, propre au jeu (un seul jeu pour l'instant : le quiz). */
-export type GameSnapshot = QuizSnapshot;
-export type GameAction = QuizAction;
-export type GameActionResult = QuizAnswerResult;
-export type GameSettings = QuizSettings;
 
 export interface JoinResult {
   state: RoomState;
@@ -61,7 +55,7 @@ export interface ClientToServerEvents {
   "chat:send": (payload: { text: string }, ack: Ack) => void;
 
   /** Réglages de la partie (hôte, hors partie). */
-  "game:settings": (payload: Partial<GameSettings>, ack: Ack) => void;
+  "game:settings": (payload: GameSettingsPatch, ack: Ack) => void;
   "game:start": (ack: Ack) => void;
   /** Arrête la partie en cours et revient au salon (hôte). */
   "game:stop": (ack: Ack) => void;

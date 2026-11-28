@@ -13,6 +13,8 @@ import type { User } from "../db/schema";
 import type { SessionStore } from "../auth/sessions";
 import { QuestionBank } from "../games/quiz/bank";
 import { QuizService } from "../games/quiz/service";
+import { UndercoverService } from "../games/undercover/service";
+import { WordBank } from "../games/undercover/words";
 import { LocalMediaStore } from "../media/store";
 import { RoomManager } from "../rooms/manager";
 
@@ -61,6 +63,7 @@ beforeAll(async () => {
     discord: { clientId: "1", clientSecret: "x", redirectUri: "http://localhost/cb" },
     rooms: new RoomManager({ games: new Map() }),
     quiz: new QuizService({} as AppContext["db"], bank, new LocalMediaStore(mediaDir)),
+    undercover: new UndercoverService({} as AppContext["db"], new WordBank()),
   };
   app = await buildApp(ctx);
 });
@@ -161,5 +164,29 @@ describe("administration des questions", () => {
   it("ne sert pas de fichier hors du dossier des médias", async () => {
     const res = await app.inject({ url: "/api/media/quiz/..%2F..%2Fpackage.json" });
     expect(res.statusCode).toBe(404);
+  });
+});
+
+describe("administration d'Undercover", () => {
+  it("réserve les paires de mots aux admins et les valide avant enregistrement", async () => {
+    const notAdmin = await app.inject({
+      url: "/api/admin/undercover/pairs",
+      headers: as("player"),
+    });
+    expect(notAdmin.statusCode).toBe(403);
+    const post = (payload: unknown) =>
+      app.inject({
+        method: "POST",
+        url: "/api/admin/undercover/pairs",
+        headers: { ...as("admin"), origin: ORIGIN },
+        payload: payload as object,
+      });
+    const empty = await post({ wordA: "Chat", wordB: "  " });
+    expect(empty.statusCode).toBe(400);
+    const same = await post({ wordA: "Café", wordB: "cafe" });
+    expect(same.statusCode).toBe(400);
+    expect(same.json().error).toMatch(/différents/);
+    const long = await post({ wordA: "x".repeat(41), wordB: "y" });
+    expect(long.statusCode).toBe(400);
   });
 });

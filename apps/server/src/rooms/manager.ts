@@ -269,6 +269,7 @@ export class RoomManager {
   private gameHost(room: Room): GameHost {
     return {
       players: () => room.playerList(),
+      hostId: () => room.hostId,
       changed: () => this.events.gameChanged(room),
       message: (text) => this.events.message(room, room.system(text)),
       finished: () => {

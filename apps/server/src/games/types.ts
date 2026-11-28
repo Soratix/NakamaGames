@@ -13,6 +13,8 @@ import type {
 export interface GameHost {
   /** Joueurs actuellement dans le salon (ordre d'arrivée). */
   players(): RoomPlayer[];
+  /** Hôte actuel du salon. */
+  hostId(): string;
   /** L'état a changé : le salon envoie snapshotFor(joueur) à chacun. */
   changed(): void;
   /** Message système dans le chat du salon. */

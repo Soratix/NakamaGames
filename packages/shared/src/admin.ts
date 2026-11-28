@@ -157,3 +157,16 @@ export interface AdminSortList {
   sorts: AdminSort[];
   tags: AdminTag[];
 }
+
+// --- Undercover : paires de mots ---
+
+/** Deux mots proches : l'un pour les civils, l'autre pour les imposteurs (tiré au hasard). */
+export interface UndercoverPairInput {
+  wordA: string;
+  wordB: string;
+}
+
+export interface AdminUndercoverPair extends UndercoverPairInput {
+  id: string;
+  createdAt: string;
+}

@@ -8,4 +8,5 @@ export * from "./games";
 export * from "./quiz";
 export * from "./realtime";
 export * from "./rooms";
+export * from "./undercover";
 export * from "./user";

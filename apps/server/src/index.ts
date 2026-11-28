@@ -3,6 +3,9 @@ import { dbConnection, loadConfig } from "./config";
 import { QuestionBank, parseQuestionDir } from "./games/quiz/bank";
 import { createQuizModule } from "./games/quiz/module";
 import { QuizService } from "./games/quiz/service";
+import { createUndercoverModule } from "./games/undercover/module";
+import { UndercoverService } from "./games/undercover/service";
+import { WordBank } from "./games/undercover/words";
 import { FtpMediaStore, LocalMediaStore } from "./media/store";
 import { createDatabase, runMigrations } from "./db/client";
 import { SessionStore } from "./auth/sessions";
@@ -54,6 +57,11 @@ if ((await quiz.count()) === 0) {
 }
 await quiz.reload();
 
+// Paires de mots d'Undercover : en base (paires de départ insérées par la migration).
+const words = new WordBank();
+const undercover = new UndercoverService(database.db, words);
+await undercover.reload();
+
 const ctx: AppContext = {
   config,
   db: database.db,
@@ -66,15 +74,17 @@ const ctx: AppContext = {
   rooms: new RoomManager({
     games: new Map([
       ["quiz", createQuizModule({ bank: quizBank, mediaBaseUrl: media.publicBase })],
+      ["undercover", createUndercoverModule({ words })],
     ]),
   }),
   quiz,
+  undercover,
 };
 
 const app = await buildApp(ctx);
 for (const note of startupNotes) app.log.info(note);
 app.log.info(
-  `quiz : ${quizBank.size} question(s), ${quizBank.tags().length} tag(s) utilisé(s) ; images : ${media.kind === "ftp" ? `FTP → ${media.publicBase}` : `locales (${config.MEDIA_LOCAL_DIR})`} ; ${config.ADMIN_DISCORD_IDS.length} admin(s)`,
+  `quiz : ${quizBank.size} question(s), ${quizBank.tags().length} tag(s) utilisé(s) ; undercover : ${words.size} paire(s) ; images : ${media.kind === "ftp" ? `FTP → ${media.publicBase}` : `locales (${config.MEDIA_LOCAL_DIR})`} ; ${config.ADMIN_DISCORD_IDS.length} admin(s)`,
 );
 const io = createRealtime(app, ctx);
 

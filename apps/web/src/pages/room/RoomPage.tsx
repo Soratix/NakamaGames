@@ -14,7 +14,7 @@ import {
 import { useAuth } from "../../auth/useAuth";
 import { errorMessage, roomActions, type ActionError } from "../../realtime/roomActions";
 import { socketStore, useSocketState } from "../../realtime/socketStore";
-import { QuizArea } from "../../games/quiz/QuizArea";
+import { GameArea } from "../../games/GameArea";
 import { ChatPanel } from "./ChatPanel";
 import { GUEST_NAME_KEY, GuestJoinForm } from "./GuestJoinForm";
 import { InviteBox } from "./InviteBox";
@@ -211,7 +211,7 @@ function Room({ code }: { code: string }) {
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_22rem]">
         <div className="flex flex-col gap-4">
           {actions && (
-            <QuizArea
+            <GameArea
               state={state}
               you={you}
               game={gameState}

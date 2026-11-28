@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { quizSpeedPoints, type QuizSnapshot } from "@nakamagames/shared";
+import { quizSpeedPoints, type QuizSettings, type QuizSnapshot } from "@nakamagames/shared";
 import { RoomManager } from "../../rooms/manager";
 import type { PlayerIdentity, Room } from "../../rooms/room";
 import { QuestionBank, type QuizQuestion } from "./bank";
@@ -90,7 +90,7 @@ describe("partie de quiz", () => {
     expect(() => manager.updateGameSettings("host", { questionCount: 999 })).toThrow("invalid");
     expect(() => manager.updateGameSettings("host", { pirate: true })).toThrow("invalid");
     manager.updateGameSettings("host", { includeTags: ["geo", "inconnu", "geo"] });
-    expect(room.gameSettings.includeTags).toEqual(["geo"]);
+    expect((room.gameSettings as QuizSettings).includeTags).toEqual(["geo"]);
     // Exclure un tag inclus le retire des inclus (un tag n'est jamais les deux à la fois).
     manager.updateGameSettings("host", { excludeTags: ["geo"] });
     expect(room.gameSettings).toMatchObject({ includeTags: [], excludeTags: ["geo"] });

@@ -106,7 +106,16 @@ export const quizSorts = pgTable("quiz_sorts", {
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
+// Undercover : paires de mots proches (civils / imposteurs), gérées depuis l'administration.
+export const undercoverPairs = pgTable("undercover_pairs", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  wordA: text("word_a").notNull(),
+  wordB: text("word_b").notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
 export type User = typeof users.$inferSelect;
+export type UndercoverPairRow = typeof undercoverPairs.$inferSelect;
 export type QuizSortRow = typeof quizSorts.$inferSelect;
 export type QuizTagRow = typeof quizTags.$inferSelect;
 export type QuizCategoryRow = typeof quizCategories.$inferSelect;

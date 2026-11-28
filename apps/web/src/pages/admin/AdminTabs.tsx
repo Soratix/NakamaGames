@@ -9,12 +9,13 @@ const TABS = [
   { to: "/admin/tri", label: "Tri" },
   { to: "/admin/categories", label: "Catégories" },
   { to: "/admin/tags", label: "Tags" },
+  { to: "/admin/undercover", label: "Undercover" },
 ];
 
-/** Onglets de l'administration du quiz. */
+/** Onglets de l'administration (quiz, Undercover). */
 export function AdminTabs() {
   return (
-    <nav className="flex gap-1 border-b border-zinc-800" aria-label="Administration du quiz">
+    <nav className="flex gap-1 border-b border-zinc-800" aria-label="Administration">
       {TABS.map((t) => (
         <NavLink
           key={t.to}

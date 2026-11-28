@@ -4,6 +4,7 @@ import type { DiscordOAuthConfig } from "./auth/discord";
 import type { SessionStore } from "./auth/sessions";
 import type { RoomManager } from "./rooms/manager";
 import type { QuizService } from "./games/quiz/service";
+import type { UndercoverService } from "./games/undercover/service";
 
 /** Dépendances partagées par les routes et le temps réel (facilite les tests). */
 export interface AppContext {
@@ -14,4 +15,6 @@ export interface AppContext {
   rooms: RoomManager;
   /** Questions du quiz (base + banque en mémoire + stockage des images). */
   quiz: QuizService;
+  /** Paires de mots d'Undercover. */
+  undercover: UndercoverService;
 }

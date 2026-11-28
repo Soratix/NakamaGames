@@ -9,6 +9,7 @@ import type {
   ClientToServerEvents,
   GameSnapshot,
   JoinResult,
+  QuizSnapshot,
   RoomState,
   ServerToClientEvents,
 } from "@nakamagames/shared";
@@ -21,6 +22,8 @@ import { RoomManager } from "../rooms/manager";
 import { QuestionBank } from "../games/quiz/bank";
 import { createQuizModule } from "../games/quiz/module";
 import { QuizService } from "../games/quiz/service";
+import { UndercoverService } from "../games/undercover/service";
+import { WordBank } from "../games/undercover/words";
 import { LocalMediaStore } from "../media/store";
 import { createRealtime } from "./index";
 
@@ -87,6 +90,7 @@ beforeAll(async () => {
       ]),
     }),
     quiz: new QuizService({} as AppContext["db"], quizBank, new LocalMediaStore("unused")),
+    undercover: new UndercoverService({} as AppContext["db"], new WordBank()),
   };
   const app = await buildApp(ctx);
   const ioServer = createRealtime(app, ctx);
@@ -240,9 +244,9 @@ describe("salons en temps réel", () => {
     });
 
     // Attend la première question (après le compte à rebours).
-    const firstQuestion = new Promise<GameSnapshot>((resolve) => {
+    const firstQuestion = new Promise<QuizSnapshot>((resolve) => {
       const onState = (s: GameSnapshot | null) => {
-        if (s?.phase === "question") {
+        if (s?.gameId === "quiz" && s.phase === "question") {
           guest.off("game:state", onState);
           resolve(s);
         }
