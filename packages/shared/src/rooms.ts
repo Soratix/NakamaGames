@@ -102,7 +102,9 @@ export type RoomErrorCode =
   | "not_enough_players"
   | "no_words"
   | "not_your_turn"
-  | "own_word";
+  | "own_word"
+  | "too_few_players"
+  | "found_theme";
 
 export const ROOM_ERROR_MESSAGES: Record<RoomErrorCode, string> = {
   invalid: "Requête invalide.",
@@ -123,6 +125,8 @@ export const ROOM_ERROR_MESSAGES: Record<RoomErrorCode, string> = {
   no_words: "Aucune paire de mots disponible.",
   not_your_turn: "Ce n'est pas ton tour.",
   own_word: "Ton indice ne peut pas contenir ton mot 😉",
+  too_few_players: "Pas assez de joueurs pour lancer la partie.",
+  found_theme: "Le thème de ce joueur a déjà été trouvé.",
 };
 
 export type RoomLeftReason = "kicked" | "replaced";

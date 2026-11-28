@@ -3,6 +3,7 @@ import { dbConnection, loadConfig } from "./config";
 import { QuestionBank, parseQuestionDir } from "./games/quiz/bank";
 import { createQuizModule } from "./games/quiz/module";
 import { QuizService } from "./games/quiz/service";
+import { createListeModule } from "./games/liste/module";
 import { createUndercoverModule } from "./games/undercover/module";
 import { UndercoverService } from "./games/undercover/service";
 import { WordBank } from "./games/undercover/words";
@@ -75,6 +76,7 @@ const ctx: AppContext = {
     games: new Map([
       ["quiz", createQuizModule({ bank: quizBank, mediaBaseUrl: media.publicBase })],
       ["undercover", createUndercoverModule({ words })],
+      ["liste", createListeModule()],
     ]),
   }),
   quiz,

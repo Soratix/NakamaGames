@@ -5,6 +5,7 @@
 export * from "./admin";
 export * from "./answers";
 export * from "./games";
+export * from "./liste";
 export * from "./quiz";
 export * from "./realtime";
 export * from "./rooms";

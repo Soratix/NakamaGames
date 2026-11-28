@@ -1,5 +1,6 @@
 // Catalogue des mini-jeux. Ajouter un jeu = ajouter une entrée ici (+ son module serveur et son écran).
 
+import type { ListeAction, ListeActionResult, ListeSettings, ListeSnapshot } from "./liste";
 import type { QuizAction, QuizAnswerResult, QuizSettings, QuizSnapshot } from "./quiz";
 import type {
   UndercoverAction,
@@ -8,7 +9,7 @@ import type {
   UndercoverSnapshot,
 } from "./undercover";
 
-export type GameId = "quiz" | "undercover";
+export type GameId = "quiz" | "undercover" | "liste";
 
 export interface GameInfo {
   id: GameId;
@@ -34,6 +35,14 @@ export const GAMES: readonly GameInfo[] = [
     emoji: "🕵️",
     minPlayers: 3,
   },
+  {
+    id: "liste",
+    name: "La Liste",
+    description:
+      "Chacun choisit en secret le thème de sa liste. Proposez des mots, observez qui les accepte, et devinez les thèmes des autres !",
+    emoji: "📝",
+    minPlayers: 2,
+  },
 ];
 
 export function getGame(id: string): GameInfo | undefined {
@@ -43,9 +52,10 @@ export function getGame(id: string): GameInfo | undefined {
 // --- Types propres à chaque jeu, réunis (le champ gameId des snapshots les distingue) ---
 
 /** État de la partie tel que le voit un joueur. */
-export type GameSnapshot = QuizSnapshot | UndercoverSnapshot;
-export type GameAction = QuizAction | UndercoverAction;
-export type GameActionResult = QuizAnswerResult | UndercoverActionResult;
+export type GameSnapshot = QuizSnapshot | UndercoverSnapshot | ListeSnapshot;
+export type GameAction = QuizAction | UndercoverAction | ListeAction;
+export type GameActionResult = QuizAnswerResult | UndercoverActionResult | ListeActionResult;
 /** Réglages de la partie (ceux du jeu du salon). */
-export type GameSettings = QuizSettings | UndercoverSettings;
-export type GameSettingsPatch = Partial<QuizSettings> | Partial<UndercoverSettings>;
+export type GameSettings = QuizSettings | UndercoverSettings | ListeSettings;
+export type GameSettingsPatch =
+  Partial<QuizSettings> | Partial<UndercoverSettings> | Partial<ListeSettings>;
