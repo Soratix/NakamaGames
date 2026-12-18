@@ -80,7 +80,7 @@ flock -n 9 || { log "une sauvegarde est déjà en cours"; exit 1; }
 step="lecture de la configuration"
 set -a
 # shellcheck disable=SC1091
-source <(grep -E '^BACKUP_[A-Z_]+=' .env)
+source <(grep -E '^BACKUP_[A-Z0-9_]+=' .env)
 set +a
 : "${BACKUP_AGE_RECIPIENT:?manquant dans .env}"
 : "${BACKUP_S3_BUCKET:?manquant dans .env}"
@@ -88,6 +88,8 @@ set +a
 : "${BACKUP_S3_SECRET_KEY:?manquant dans .env}"
 BACKUP_S3_REGION=${BACKUP_S3_REGION:-fr-par}
 BACKUP_LOCAL_RETENTION_DAYS=${BACKUP_LOCAL_RETENTION_DAYS:-7}
+[[ $BACKUP_LOCAL_RETENTION_DAYS =~ ^[1-9][0-9]*$ ]] ||
+  { log "BACKUP_LOCAL_RETENTION_DAYS doit être un nombre de jours (lu : « $BACKUP_LOCAL_RETENTION_DAYS »)"; exit 1; }
 BACKUP_MEDIA_VOLUME=${BACKUP_MEDIA_VOLUME:-nakamagames_media}
 BACKUP_RCLONE_IMAGE=${BACKUP_RCLONE_IMAGE:-rclone/rclone:latest}
 
@@ -117,7 +119,7 @@ rclone() {
     -e RCLONE_CONFIG_SCW_NO_CHECK_BUCKET \
     -v "$PWD/$LOCAL_DIR:/backups:ro" \
     -v "$BACKUP_MEDIA_VOLUME:/media:ro" \
-    "$BACKUP_RCLONE_IMAGE" --stats=0 --retries 3 "$@"
+    "$BACKUP_RCLONE_IMAGE" -q --stats=0 --retries 3 "$@"
 }
 
 name="$PREFIX-$(date -u +%Y%m%d-%H%M%S).dump.age"

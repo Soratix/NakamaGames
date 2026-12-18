@@ -89,5 +89,5 @@ docker compose exec -T -u root app chown -R node:node /app/data/media
 copied=$(docker compose exec -T app sh -c "find /app/data/media -type f -name '*.webp' | wc -l")
 echo "    $copied image(s) dans le volume"
 
-echo "OK. Étape suivante (docs/media.md) : retirer MEDIA_FTP_* de .env, docker compose up -d app,"
-echo "puis ./import-media.sh --verify."
+echo "OK. Étape suivante (docs/media.md) : mettre en place le nouveau compose.yml"
+echo "(docs/deploiement.md, « Migration depuis OVH »), puis ./import-media.sh --verify."
