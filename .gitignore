@@ -29,7 +29,7 @@ backups/
 *.key
 *.pem
 
-# Médias sources et générés (les images sont hébergées sur OVH, pas dans Git)
+# Médias sources et générés (les images sont stockées sur le VPS, pas dans Git)
 media/source/
 media/out/
 
@@ -45,5 +45,5 @@ coverage/
 Thumbs.db
 desktop.ini
 
-# Images stockées localement (repli sans FTP)
+# Images stockées localement (dev)
 apps/server/data/

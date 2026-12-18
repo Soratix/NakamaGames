@@ -1,54 +1,44 @@
 # Médias (images des mini-jeux)
 
-Les images ne sont **pas** dans Git : elles sont hébergées sur l'offre OVH Perso et servies par
-`https://media.soratix.fr`. Le serveur les y envoie par FTP au moment de l'ajout (page
-d'administration). Sans `MEDIA_FTP_*`, il les garde sur le VPS (volume `media`, servies par
-`/api/media/…`) : c'est le mode de repli et celui du développement local.
+Les images ne sont **pas** dans Git : elles sont stockées **sur le VPS**, dans le volume Docker
+`media` (`/app/data/media/<jeu>/…` dans le conteneur `app`), et servies par le serveur Node sur
+`https://nakamagames.soratix.fr/api/media/…` (cache d'un an, noms immuables).
 
-## Organisation sur OVH Perso (accès FTP)
+Elles sont sauvegardées chaque nuit sur Scaleway Object Storage par `backup.sh`
+(voir [sauvegardes](sauvegardes.md)).
 
-```text
-/                    racine FTP
-├── www/             sites existants (ne pas toucher)
-├── media/           servi par media.soratix.fr (Multisite + SSL)
-│   ├── .htaccess    copie de infra/ovh/media/.htaccess
-│   └── quiz/        un sous-dossier par mini-jeu
-│       └── 3Hq9…Xw.webp
-└── backups/         sauvegardes chiffrées de la base, rattaché à AUCUN domaine
-    └── .htaccess    copie de infra/ovh/backups/.htaccess
-```
+> Historique : jusqu'en janvier 2027, les images étaient envoyées par FTP sur l'hébergement OVH
+> Perso et servies par `media.soratix.fr`. Le code FTP (`FtpMediaStore`, variables `MEDIA_FTP_*`)
+> existe encore dans le serveur mais n'est plus utilisé : sans `MEDIA_FTP_HOST`, le serveur garde
+> les images localement. Il pourra être retiré.
 
-## Mise en place sur OVH (une fois)
+## Rapatriement depuis OVH (une fois, avant l'expiration de l'hébergement)
 
-1. **Dossier** : à la racine FTP (à côté de `www/`), créer `media/` et y déposer
-   `infra/ovh/media/.htaccess`.
-2. **Sous-domaine** : espace client OVH → Hébergements → onglet **Multisite** → Ajouter un domaine
-   → `media.soratix.fr`, dossier racine `media`, **SSL** coché (laisser OVH créer l'entrée DNS).
-   Attendre que le certificat soit actif : `https://media.soratix.fr/` doit répondre (403 attendu,
-   le listing est interdit).
-3. **VPS** : ajouter à `/opt/nakamagames/.env` (mêmes identifiants FTP que les sauvegardes) :
+La base ne contient que des chemins relatifs (`quiz/xxxx.webp`) : l'URL complète est calculée au
+démarrage du serveur selon le stockage actif. Changer de stockage ne touche donc pas la base.
 
-   ```bash
-   MEDIA_FTP_HOST=ftp.clusterXXX.hosting.ovh.net
-   MEDIA_FTP_USER=…
-   MEDIA_FTP_PASSWORD='…'
-   MEDIA_FTP_DIR=media
-   MEDIA_FTP_SECURE=false   # le FTP d'OVH Perso refuse TLS
-   ```
+Sur le VPS, dans `/opt/nakamagames`, **avec l'ancien `compose.yml` encore en place** (les lignes
+`MEDIA_FTP_*` sont toujours dans `.env`) :
 
-   puis, **avant** de redémarrer le serveur, migrer les images déjà envoyées :
-   `/opt/nakamagames/migrate-media.sh` (copie, envoi, puis vérification de chaque URL publique ;
-   ne supprime rien). Si tout est OK : `docker compose up -d app`.
+1. `./import-media.sh` : télécharge les images depuis OVH dans `media-import/`, vérifie leurs
+   noms, puis les copie dans le volume `media`. Le serveur continue de servir les images d'OVH
+   pendant ce temps : aucune coupure. N'ajouter aucune image depuis l'administration entre cette
+   étape et la suivante (ou relancer le script juste avant : il est sans risque).
+2. Mettre en place le nouveau `compose.yml` (il ne transmet plus `MEDIA_FTP_*` au serveur) : voir
+   « Migration » dans [déploiement](deploiement.md). Au démarrage, le journal de `app` indique
+   `images : locales (data/media)`.
+3. `./import-media.sh --verify` : chaque image doit répondre `200 image/webp` sur `/api/media/…`.
+4. Retirer de `.env` les lignes `MEDIA_FTP_*` et `MEDIA_BASE_URL`, devenues inutiles.
 
-> Tant que le serveur n'a pas redémarré, il ignore les nouvelles variables : la migration se fait
-> donc sans coupure, et en cas d'échec il suffit de retirer les lignes `MEDIA_FTP_*`.
+Le dossier `media-import/` peut être gardé comme copie supplémentaire (quelques centaines de Ko).
 
 ## Règles
 
 - **Format** : WebP uniquement, 1280 px maximum sur le plus grand côté, environ 200 Ko maximum,
   métadonnées (EXIF, GPS…) supprimées.
 - **Noms de fichiers aléatoires** (128 bits, base64url) : l'URL ne révèle jamais la réponse.
-- **Pas de listing** du dossier, pas d'indexation par les moteurs de recherche (`.htaccess`).
+- **Pas de listing** du dossier (le serveur ne sert que des chemins exacts) et pas d'indexation par
+  les moteurs de recherche (en-tête `X-Robots-Tag: noindex`).
 - Le serveur n'envoie l'URL d'une image aux joueurs **qu'au moment où la question s'affiche**.
 - Pas d'effet (flou, zoom…) sur les images du quiz : l'image est affichée telle quelle.
 - **Droits** : uniquement des images libres ou dont on détient les droits. La source, l'auteur
@@ -57,6 +47,6 @@ d'administration). Sans `MEDIA_FTP_*`, il les garde sur le VPS (volume `media`, 
 ## Ajout d'une image
 
 Depuis la page d'administration (formulaire de question, fiche ou tri) : le serveur convertit
-l'image en WebP (1280 px max, métadonnées retirées), lui donne un nom aléatoire et l'envoie dans
-`media/<jeu>/`. La base ne garde que le chemin relatif (`quiz/xxxx.webp`) : changer de stockage
+l'image en WebP (1280 px max, métadonnées retirées), lui donne un nom aléatoire et l'enregistre dans
+`/app/data/media/<jeu>/` (volume `media`). La base ne garde que le chemin relatif (`quiz/xxxx.webp`) : changer de stockage
 ne demande aucune modification de la base.

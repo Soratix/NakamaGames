@@ -14,16 +14,14 @@ services:
   caddy:
     image: ghcr.io/soratix/nakamagames-web:${IMAGE_TAG:-latest}
     restart: unless-stopped
-    # Réseau de l'hôte : Caddy écoute directement sur 80/443 en IPv4 ET IPv6, voit les vraies IP
-    # des visiteurs, et le pare-feu ufw s'applique normalement (pas de règles iptables Docker).
-    network_mode: host
+    # Derrière le Caddy frontal du VPS (dépôt vps-infra), qui gère HTTPS pour tous les sites et
+    # relaie nakamagames.soratix.fr vers 127.0.0.1:8080. Ici : HTTP simple, publié sur 127.0.0.1
+    # uniquement (jamais joignable depuis Internet).
     environment:
-      SITE_ADDRESS: ${SITE_DOMAIN:-nakamagames.soratix.fr}
-      API_UPSTREAM: 127.0.0.1:3000
-      MEDIA_ORIGIN: ${MEDIA_BASE_URL:-https://media.soratix.fr}
-    volumes:
-      - caddy_data:/data # certificats TLS (à conserver)
-      - caddy_config:/config
+      SITE_ADDRESS: ":8080"
+      API_UPSTREAM: app:3000
+    ports:
+      - "127.0.0.1:8080:8080"
     depends_on:
       - app
     mem_limit: 128m
@@ -37,7 +35,6 @@ services:
       NODE_ENV: production
       PUBLIC_URL: https://${SITE_DOMAIN:-nakamagames.soratix.fr}
       LOG_LEVEL: ${LOG_LEVEL:-info}
-      MEDIA_BASE_URL: ${MEDIA_BASE_URL:-https://media.soratix.fr}
       API_HOST: 0.0.0.0
       API_PORT: 3000
       POSTGRES_HOST: postgres
@@ -49,17 +46,12 @@ services:
       SESSION_SECRET: ${SESSION_SECRET:?à définir dans .env}
       # Administrateurs (page de gestion des questions) : identifiants Discord séparés par « , ».
       ADMIN_DISCORD_IDS: ${ADMIN_DISCORD_IDS:-}
-      # Envoi des images par FTP vers OVH (facultatif : sans hôte, images gardées sur le VPS).
-      MEDIA_FTP_HOST: ${MEDIA_FTP_HOST:-}
-      MEDIA_FTP_USER: ${MEDIA_FTP_USER:-}
-      MEDIA_FTP_PASSWORD: ${MEDIA_FTP_PASSWORD:-}
-      MEDIA_FTP_DIR: ${MEDIA_FTP_DIR:-media}
-      MEDIA_FTP_SECURE: ${MEDIA_FTP_SECURE:-true}
       NODE_OPTIONS: --max-old-space-size=256
     volumes:
-      - media:/app/data # images stockées localement (si pas de FTP)
+      # Images des jeux (servies par /api/media/…). Sauvegardées chaque nuit par backup.sh.
+      - media:/app/data
     ports:
-      # Accessible uniquement depuis le VPS lui-même (par Caddy) : jamais exposé sur Internet.
+      # Accessible uniquement depuis le VPS lui-même : jamais exposé sur Internet.
       - "127.0.0.1:3000:3000"
     depends_on:
       postgres:
@@ -92,6 +84,4 @@ services:
 
 volumes:
   pgdata:
-  caddy_data:
-  caddy_config:
   media:

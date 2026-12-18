@@ -1,15 +1,21 @@
-# Caddy : HTTPS automatique (Let's Encrypt), front statique et relais vers le serveur Node.
+# Caddy de NakamaGames : front statique et relais vers le serveur Node.
+# En production, il est DERRIÈRE le Caddy frontal du VPS (dépôt vps-infra) : le frontal gère
+# HTTPS et les certificats pour tous les sites, puis relaie nakamagames.soratix.fr ici en HTTP local.
 # Variables (définies dans compose.yml) :
-#   SITE_ADDRESS  domaine servi (ex. nakamagames.soratix.fr ; « http://localhost:8080 » pour un test local)
-#   API_UPSTREAM  adresse du serveur Node (127.0.0.1:3000 sur le VPS)
-#   MEDIA_ORIGIN  origine des images des jeux (pour la politique de sécurité du contenu)
+#   SITE_ADDRESS  adresse servie (« :8080 » en production ; « http://localhost:8080 » pour un test local)
+#   API_UPSTREAM  adresse du serveur Node (« app:3000 » dans le réseau Docker)
+#   MEDIA_ORIGIN  facultatif : origine externe autorisée pour les images (vide = images servies
+#                 par le site lui-même, /api/media/…)
 
 {
 	# Pas d'API d'administration : la configuration change uniquement en redémarrant le conteneur.
 	admin off
 	servers {
-		# HTTP/3 désactivé : il nécessiterait d'ouvrir 443/udp. Seuls 80/tcp et 443/tcp sont utilisés.
 		protocols h1 h2
+		# Le frontal transmet l'IP réelle du visiteur dans X-Forwarded-For : on lui fait
+		# confiance pour la conserver, sinon le serveur Node verrait tous les visiteurs avec la même IP
+		# (limites de requêtes partagées par tout le monde).
+		trusted_proxies static private_ranges
 	}
 }
 
@@ -22,8 +28,8 @@
 		Referrer-Policy "strict-origin-when-cross-origin"
 		Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=()"
 		# Politique de sécurité du contenu : rien ne se charge hors du site, sauf les avatars Discord
-		# et les images des jeux. Bloque l'injection de scripts tiers.
-		Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob: https://cdn.discordapp.com {$MEDIA_ORIGIN:https://media.soratix.fr}; connect-src 'self'; font-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
+		# (et MEDIA_ORIGIN si défini). Bloque l'injection de scripts tiers.
+		Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob: https://cdn.discordapp.com {$MEDIA_ORIGIN}; connect-src 'self'; font-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
 		-Server
 	}
 

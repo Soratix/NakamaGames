@@ -30,10 +30,13 @@ puis `git log --oneline -15`, pour te remettre dans le contexte.
   tolérance en % ou en unités par question, sans rapidité) ; **un seul tag** par élément, l'hôte inclut
   / exclut des tags en partie.
 - **Prod** : VPS Debian 13 (`ssh vps`, utilisateur soratix, 2 vCPU / 2 Go), Docker Compose dans
-  `/opt/nakamagames` (caddy en réseau hôte IPv4/IPv6 + HTTPS auto, app et postgres sur 127.0.0.1),
-  ufw : 22/80/443 tcp seulement. Déploiement : `ssh vps /opt/nakamagames/deploy.sh` après CI verte.
-  Migrations Drizzle appliquées au démarrage du serveur. Images des questions : pour l'instant
-  stockées sur le VPS (volume `media`, servies par `/api/media/…`).
+  `/opt/nakamagames` derrière le **Caddy frontal** du VPS (HTTPS pour tous mes sites, dépôt
+  `Sites/vps-infra`) ; le caddy de NakamaGames sert le front sur 127.0.0.1:8080, app et postgres
+  sur 127.0.0.1. ufw : 22/80/443 tcp seulement. Déploiement : `ssh vps /opt/nakamagames/deploy.sh`
+  après CI verte. Migrations Drizzle appliquées au démarrage du serveur. Images des questions :
+  sur le VPS (volume `media`, servies par `/api/media/…`). Sauvegardes chaque nuit : base chiffrée
+  (age) + images, sur le VPS (7 jours) et sur Scaleway Object Storage (bucket `soratix-backups`).
+  Plus rien chez OVH (hébergement expiré fin janvier 2027).
 
 ## Règles de travail (importantes)
 
@@ -55,11 +58,10 @@ puis `git log --oneline -15`, pour te remettre dans le contexte.
 
 ## Prochaines étapes possibles
 
-1. **Sauvegardes automatiques** de la base, chiffrées (age, clé privée gardée sur mon PC) et
-   envoyées hors du VPS sur mon hébergement **OVH Perso** par FTP, dans un dossier `backups/` non
-   publié (modèle `.htaccess` dans `infra/ovh/backups/`), avec rotation. ← prioritaire
-2. **Images sur media.soratix.fr** : je dois créer le dossier `media/` + le sous-domaine sur OVH ;
-   ensuite renseigner `MEDIA_FTP_*` dans le `.env` du VPS et migrer les images déjà envoyées.
+1. **Nettoyage** : retirer le code FTP du serveur (`FtpMediaStore`, `MEDIA_FTP_*`,
+   `MEDIA_BASE_URL`, dépendance `basic-ftp`) et le dossier `infra/ovh/`, devenus inutiles.
+2. **Clé de sauvegarde limitée à l'IP du VPS** (condition IAM Scaleway), une fois les sauvegardes
+   vérifiées.
 3. **Système d'amis** (demandes, présence, invitation dans un salon depuis la liste).
 4. Ensuite : statistiques / historique, son, deuxième mini-jeu.
 
