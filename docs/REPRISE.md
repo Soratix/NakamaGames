@@ -32,8 +32,8 @@ puis `git log --oneline -15`, pour te remettre dans le contexte.
 - **Prod** : VPS Debian 13 (`ssh vps`, utilisateur soratix, 2 vCPU / 2 Go), Docker Compose dans
   `/opt/nakamagames` derrière le **Caddy frontal** du VPS (HTTPS pour tous mes sites, dépôt
   `Sites/vps-infra`) ; le caddy de NakamaGames sert le front sur 127.0.0.1:8080, app et postgres
-  sur 127.0.0.1. ufw : 22/80/443 tcp seulement. Déploiement : `ssh vps /opt/nakamagames/deploy.sh`
-  après CI verte. Migrations Drizzle appliquées au démarrage du serveur. Images des questions :
+  sur 127.0.0.1. ufw : 22/80/443 tcp seulement. Déploiement **automatique** après CI
+  verte sur `main` (sauvegarde, puis `deploy.sh`, puis contrôle). Migrations Drizzle appliquées au démarrage du serveur. Images des questions :
   sur le VPS (volume `media`, servies par `/api/media/…`). Sauvegardes chaque nuit : base chiffrée
   (age) + images, sur le VPS (7 jours) et sur Scaleway Object Storage (bucket `soratix-backups`).
   Plus rien chez OVH (hébergement expiré fin janvier 2027).

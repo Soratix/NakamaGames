@@ -6,18 +6,20 @@
 git push main ──► GitHub Actions : vérifications, puis build des images
                    ghcr.io/soratix/nakamagames-server  (Node : API + temps réel)
                    ghcr.io/soratix/nakamagames-web     (Caddy : front + relais de l'API)
-VPS ──► deploy.sh : docker compose pull + up -d   (le VPS ne build jamais rien)
+              ──► job « Déploiement sur le VPS » : ssh ──► auto-deploy.sh
+                   sauvegarde (backup.sh) ──► deploy.sh (pull + up -d) ──► contrôle /api/health
 ```
 
 Sur le VPS, tout vit dans `/opt/nakamagames` :
 
-| Fichier       | Origine                         | Rôle                                                              |
-| ------------- | ------------------------------- | ----------------------------------------------------------------- |
-| `compose.yml` | copie de `deploy/compose.yml`   | les 3 conteneurs (caddy, app, postgres)                           |
-| `deploy.sh`   | copie de `deploy/deploy.sh`     | mise à jour                                                       |
-| `backup.sh`   | copie de `deploy/backup.sh`     | sauvegarde quotidienne (cron, voir [sauvegardes](sauvegardes.md)) |
-| `.env`        | créé à la main (droits **600**) | secrets de production (jamais dans Git)                           |
-| `backups/`    | créé par `backup.sh`            | sauvegardes chiffrées de la base des 7 derniers jours             |
+| Fichier          | Origine                          | Rôle                                                              |
+| ---------------- | -------------------------------- | ----------------------------------------------------------------- |
+| `compose.yml`    | copie de `deploy/compose.yml`    | les 3 conteneurs (caddy, app, postgres)                           |
+| `deploy.sh`      | copie de `deploy/deploy.sh`      | mise à jour                                                       |
+| `auto-deploy.sh` | copie de `deploy/auto-deploy.sh` | lancé par la CI : sauvegarde, `deploy.sh`, contrôle               |
+| `backup.sh`      | copie de `deploy/backup.sh`      | sauvegarde quotidienne (cron, voir [sauvegardes](sauvegardes.md)) |
+| `.env`           | créé à la main (droits **600**)  | secrets de production (jamais dans Git)                           |
+| `backups/`       | créé par `backup.sh`             | sauvegardes chiffrées de la base des 7 derniers jours             |
 
 ## Réseau et sécurité
 
@@ -102,14 +104,36 @@ cd /opt/nakamagames && cp compose.yml.avant-migration compose.yml && docker comp
 
 ## Mise à jour
 
-Après un push sur `main` et une CI verte :
+**Automatique** : un push sur `main` → CI verte → le job « Déploiement sur le VPS » lance
+`auto-deploy.sh` (sauvegarde de la base, `deploy.sh`, contrôle de `/api/health`). Si le contrôle
+échoue, le job passe au rouge et affiche les derniers logs du serveur.
 
-```bash
-ssh vps /opt/nakamagames/deploy.sh
-```
+À la main, si besoin : `ssh vps /opt/nakamagames/deploy.sh`.
 
 Revenir à une version précédente : mettre `IMAGE_TAG=sha-xxxxxxx` dans `.env`, puis relancer
 `deploy.sh`.
+
+Les fichiers de `deploy/` copiés sur le VPS (`compose.yml`, scripts) ne sont **pas** mis à jour
+par la CI : après les avoir modifiés, les recopier avec `scp`.
+
+### Déploiement automatique : mise en place (une fois)
+
+1. Copier le script sur le VPS : `scp deploy/auto-deploy.sh vps:/opt/nakamagames/`, puis
+   `ssh vps chmod +x /opt/nakamagames/auto-deploy.sh`.
+2. Clé SSH dédiée (Git Bash) :
+   `ssh-keygen -t ed25519 -N "" -C "github-actions nakamagames" -f ~/.ssh/nakamagames-deploy`.
+3. L'autoriser sur le VPS, **limitée au seul script** (le `sed` garantit qu'elle arrive sur sa
+   propre ligne) :
+
+   ```bash
+   echo "command=\"/opt/nakamagames/auto-deploy.sh\",restrict $(cat ~/.ssh/nakamagames-deploy.pub)" |
+     ssh vps 'sed -i -e "\$a\\" ~/.ssh/authorized_keys && cat >> ~/.ssh/authorized_keys'
+   ```
+
+4. Secrets du dépôt NakamaGames (Settings → Secrets and variables → Actions) : `VPS_HOST`
+   (`155.94.134.253`), `VPS_USER` (`soratix`), `VPS_KNOWN_HOSTS`
+   (`ssh-keygen -F 155.94.134.253 | grep -v '^#'`) et `VPS_SSH_KEY` (contenu de
+   `~/.ssh/nakamagames-deploy`).
 
 ## Accès à la base depuis le PC
 

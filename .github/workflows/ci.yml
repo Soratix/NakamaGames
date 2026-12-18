@@ -91,6 +91,31 @@ jobs:
           cache-from: type=gha,scope=${{ matrix.image }}
           cache-to: type=gha,mode=max,scope=${{ matrix.image }}
 
+  # Mise en production automatique : lance deploy/auto-deploy.sh sur le VPS (sauvegarde, puis
+  # déploiement, puis contrôle). La clé SSH de la CI ne peut lancer QUE ce script
+  # (docs/deploiement.md, « Déploiement automatique »).
+  deploy:
+    name: Déploiement sur le VPS
+    needs: images
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    concurrency:
+      group: deploy-vps
+      cancel-in-progress: false
+    steps:
+      - name: auto-deploy.sh sur le VPS
+        env:
+          SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+          KNOWN_HOSTS: ${{ secrets.VPS_KNOWN_HOSTS }}
+          VPS: ${{ secrets.VPS_USER }}@${{ secrets.VPS_HOST }}
+        run: |
+          install -d -m 700 ~/.ssh
+          printf '%s\n' "$SSH_KEY" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
+          ssh -i ~/.ssh/deploy_key -o IdentitiesOnly=yes -o BatchMode=yes "$VPS" auto-deploy
+
   # Garde les 10 dernières versions de chaque image (quota de stockage GitHub gratuit).
   cleanup:
     name: Nettoyage des anciennes images
